@@ -1,0 +1,94 @@
+// Server-only idempotent PostgreSQL DDL schema helper.
+
+import type { DbPoolLike, QueryExecutor } from "./db";
+
+export const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY DEFAULT concat(
+      to_char(now() AT TIME ZONE 'utc', 'YYYYMMDDHH24MISSMS'),
+      '-',
+      gen_random_uuid()::text
+    ),
+    provider TEXT NOT NULL,
+    label TEXT NOT NULL,
+    profile_hint TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS quotas (
+    id TEXT PRIMARY KEY DEFAULT concat(
+      to_char(now() AT TIME ZONE 'utc', 'YYYYMMDDHH24MISSMS'),
+      '-',
+      gen_random_uuid()::text
+    ),
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('rolling', 'weekly', 'credits')),
+    window_minutes INTEGER CHECK (window_minutes IS NULL OR window_minutes > 0),
+    remaining_value DOUBLE PRECISION NOT NULL CHECK (remaining_value >= 0),
+    max_value DOUBLE PRECISION NOT NULL CHECK (max_value >= 0),
+    resets_at TIMESTAMPTZ,
+    notified_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS account_quotas (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    quota_id TEXT NOT NULL REFERENCES quotas(id) ON DELETE CASCADE,
+    PRIMARY KEY (account_id, quota_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS snapshots (
+    id TEXT PRIMARY KEY DEFAULT concat(
+      to_char(now() AT TIME ZONE 'utc', 'YYYYMMDDHH24MISSMS'),
+      '-',
+      gen_random_uuid()::text
+    ),
+    quota_id TEXT NOT NULL REFERENCES quotas(id) ON DELETE CASCADE,
+    account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+    source TEXT NOT NULL CHECK (source IN ('screenshot', 'manual', 'webhook')),
+    remaining_value DOUBLE PRECISION NOT NULL CHECK (remaining_value >= 0),
+    resets_at TIMESTAMPTZ,
+    raw_parsed_json JSONB,
+    logged_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS accounts_provider_label_idx
+    ON accounts (provider, label)`,
+  `CREATE INDEX IF NOT EXISTS accounts_label_lower_idx
+    ON accounts (lower(label))`,
+  `CREATE INDEX IF NOT EXISTS account_quotas_quota_id_idx
+    ON account_quotas (quota_id)`,
+  `CREATE INDEX IF NOT EXISTS snapshots_quota_logged_at_idx
+    ON snapshots (quota_id, logged_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS snapshots_account_logged_at_idx
+    ON snapshots (account_id, logged_at DESC, id DESC)`,
+  `CREATE INDEX IF NOT EXISTS snapshots_logged_at_idx
+    ON snapshots (logged_at DESC, id DESC)`,
+];
+
+export const SCHEMA_SQL = `${SCHEMA_STATEMENTS.join(";\n\n")};`;
+
+const initializedPools = new WeakMap<DbPoolLike, Promise<void>>();
+
+/**
+ * Executes all idempotent DDL statements sequentially against the provided executor.
+ */
+export async function ensureSchema(db: QueryExecutor): Promise<void> {
+  for (const statement of SCHEMA_STATEMENTS) {
+    await db.query(statement);
+  }
+}
+
+/**
+ * Runs `ensureSchema` once per pool instance and shares the in-flight promise across callers.
+ */
+export function ensureSchemaOnce(db: DbPoolLike): Promise<void> {
+  const existing = initializedPools.get(db);
+  if (existing) {
+    return existing;
+  }
+
+  const initPromise = ensureSchema(db).catch((error) => {
+    initializedPools.delete(db);
+    throw error;
+  });
+  initializedPools.set(db, initPromise);
+  return initPromise;
+}

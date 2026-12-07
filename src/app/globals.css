@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --surface-canvas: #0b0f17;
+  --surface-card: #121826;
+  --surface-elevated: #1a2234;
+  --border-subtle: #263147;
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #94a3b8;
+  --accent-primary: #38bdf8;
+
+  --status-available: #10b981;
+  --status-available-bg: #064e3b;
+  --status-available-ink: #ecfdf5;
+
+  --status-low: #f59e0b;
+  --status-low-bg: #78350f;
+  --status-low-ink: #fffbeb;
+
+  --status-cooling: #f43f5e;
+  --status-cooling-bg: #881337;
+  --status-cooling-ink: #fff1f2;
+}
+
+body {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
