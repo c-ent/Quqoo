@@ -1,6 +1,7 @@
 // Server-only PostgreSQL pool and transaction helpers; never import from client bundles.
 
-import { Pool, type PoolConfig } from "pg";
+import { Pool as NeonPool, neonConfig } from "@neondatabase/serverless";
+import { Pool as PgPool, type PoolConfig } from "pg";
 
 export interface QueryResultLike<T = Record<string, unknown>> {
   rows: T[];
@@ -22,8 +23,12 @@ export interface DbPoolLike extends QueryExecutor {
   connect?(): Promise<PoolClientLike>;
 }
 
+export interface ManagedDbPool extends DbPoolLike {
+  end(): Promise<void>;
+}
+
 const globalForDb = globalThis as typeof globalThis & {
-  __quqooPgPool?: Pool;
+  __quqooPgPool?: ManagedDbPool;
 };
 
 /**
@@ -33,10 +38,34 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
 
-function createPool(): Pool {
+/**
+ * Reports whether a PostgreSQL connection string targets Neon's serverless endpoints.
+ */
+export function isNeonConnectionString(connectionString: string): boolean {
+  try {
+    const parsed = new URL(connectionString);
+    return parsed.hostname.endsWith(".neon.tech");
+  } catch {
+    return connectionString.includes(".neon.tech");
+  }
+}
+
+function createPool(): ManagedDbPool {
   const connectionString = process.env.DATABASE_URL?.trim();
   if (!connectionString) {
     throw new Error("DATABASE_URL environment variable is required to connect to PostgreSQL.");
+  }
+
+  if (isNeonConnectionString(connectionString)) {
+    // Route single-shot pool.query() calls over HTTPS fetch to avoid cold-start TCP/TLS handshakes,
+    // while pool.connect() still uses WebSockets for multi-statement transactions.
+    neonConfig.poolQueryViaFetch = true;
+    return new NeonPool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+    }) as unknown as ManagedDbPool;
   }
 
   const config: PoolConfig = {
@@ -46,13 +75,13 @@ function createPool(): Pool {
     connectionTimeoutMillis: 10_000,
   };
 
-  return new Pool(config);
+  return new PgPool(config);
 }
 
 /**
  * Returns the shared PostgreSQL connection pool, initializing it lazily on first use.
  */
-export function getPool(): Pool {
+export function getPool(): ManagedDbPool {
   if (!globalForDb.__quqooPgPool) {
     globalForDb.__quqooPgPool = createPool();
   }

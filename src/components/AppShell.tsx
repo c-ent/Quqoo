@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/auth";
+import { useHideEmails } from "@/lib/privacy-client";
 import { SettingsModal } from "./SettingsModal";
 
 export type AppRoute = "overview" | "history";
@@ -123,6 +124,7 @@ export function AppShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const hideEmails = useHideEmails();
   const theme = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
@@ -286,20 +288,41 @@ export function AppShell({
             ) : null}
           </div>
         ) : currentUser ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg px-3 pt-1 text-xs text-[var(--ink-tertiary)]">
-            <span className="truncate font-mono text-[11px]" title={currentUser.email}>
-              {currentUser.name || currentUser.email}
+          <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/50 px-2.5 py-2">
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-xs font-semibold text-[var(--ink-primary)]"
+            >
+              {(currentUser.name?.trim() || currentUser.email).charAt(0).toUpperCase()}
             </span>
+            <div className="min-w-0 flex-1">
+              <p
+                className="truncate text-xs font-medium text-[var(--ink-primary)]"
+                title={hideEmails ? undefined : currentUser.email}
+              >
+                {currentUser.name?.trim() || (hideEmails ? "Account" : currentUser.email)}
+              </p>
+              <p className="truncate text-[11px] text-[var(--ink-tertiary)]">
+                {hideEmails
+                  ? currentUser.isOwner
+                    ? "Owner"
+                    : "Signed in"
+                  : currentUser.name?.trim()
+                    ? currentUser.email
+                    : currentUser.isOwner
+                      ? "Owner"
+                      : "Signed in"}
+              </p>
+            </div>
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
               aria-label="Sign out"
               title="Sign out"
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--ink-tertiary)] transition-colors hover:bg-[var(--surface-card)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] disabled:opacity-50"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sign out</span>
             </button>
           </div>
         ) : null}

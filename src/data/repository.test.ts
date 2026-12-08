@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { projectQuota } from "@/domain/quota";
-import { withTransaction, type DbPoolLike, type PoolClientLike, type QueryResultLike } from "./db";
+import {
+  isNeonConnectionString,
+  withTransaction,
+  type DbPoolLike,
+  type PoolClientLike,
+  type QueryResultLike,
+} from "./db";
 import {
   RepositoryValidationError,
   createRepository,
@@ -524,7 +530,9 @@ describe("schema initialization and transactions", () => {
     const pool = createInMemoryPgPool();
     await ensureSchema(pool);
 
-    expect(pool.executedSql).toHaveLength(SCHEMA_STATEMENTS.length);
+    expect(pool.executedSql).toHaveLength(1);
+    expect(pool.executedSql[0]).toBe(normalizeSql(SCHEMA_SQL));
+    expect(SCHEMA_STATEMENTS.length).toBeGreaterThan(0);
     expect(SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS accounts");
     expect(SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS quotas");
     expect(SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS account_quotas");
@@ -537,7 +545,34 @@ describe("schema initialization and transactions", () => {
     const querySpy = vi.spyOn(pool, "query");
 
     await Promise.all([ensureSchemaOnce(pool), ensureSchemaOnce(pool)]);
-    expect(querySpy).toHaveBeenCalledTimes(SCHEMA_STATEMENTS.length);
+    expect(querySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips schema initialization when SKIP_SCHEMA_INIT=true", async () => {
+    const prev = process.env.SKIP_SCHEMA_INIT;
+    process.env.SKIP_SCHEMA_INIT = "true";
+    try {
+      const pool = createInMemoryPgPool();
+      const querySpy = vi.spyOn(pool, "query");
+
+      await ensureSchemaOnce(pool);
+      expect(querySpy).not.toHaveBeenCalled();
+    } finally {
+      if (prev === undefined) {
+        delete process.env.SKIP_SCHEMA_INIT;
+      } else {
+        process.env.SKIP_SCHEMA_INIT = prev;
+      }
+    }
+  });
+
+  it("detects Neon connection strings for serverless HTTP/WebSocket pooling", () => {
+    expect(
+      isNeonConnectionString("postgresql://user:pass@ep-cool-123-pooler.ap-southeast-1.aws.neon.tech/neondb"),
+    ).toBe(true);
+    expect(isNeonConnectionString("postgresql://postgres:pass@db.example.supabase.co:5432/postgres")).toBe(
+      false,
+    );
   });
 
   it("commits on success and rolls back + releases client on failure in withTransaction", async () => {

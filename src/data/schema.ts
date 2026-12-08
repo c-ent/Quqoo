@@ -106,18 +106,29 @@ export const SCHEMA_SQL = `${SCHEMA_STATEMENTS.join(";\n\n")};`;
 const initializedPools = new WeakMap<DbPoolLike, Promise<void>>();
 
 /**
- * Executes all idempotent DDL statements sequentially against the provided executor.
+ * Reports whether runtime DDL initialization is disabled via `SKIP_SCHEMA_INIT`.
+ */
+export function isSchemaInitSkipped(): boolean {
+  const value = process.env.SKIP_SCHEMA_INIT?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
+/**
+ * Executes all idempotent DDL statements in a single round-trip against the provided executor.
  */
 export async function ensureSchema(db: QueryExecutor): Promise<void> {
-  for (const statement of SCHEMA_STATEMENTS) {
-    await db.query(statement);
-  }
+  await db.query(SCHEMA_SQL);
 }
 
 /**
  * Runs `ensureSchema` once per pool instance and shares the in-flight promise across callers.
+ * Set `SKIP_SCHEMA_INIT=true` in production once the schema is provisioned to avoid cold-start DDL.
  */
 export function ensureSchemaOnce(db: DbPoolLike): Promise<void> {
+  if (isSchemaInitSkipped()) {
+    return Promise.resolve();
+  }
+
   const existing = initializedPools.get(db);
   if (existing) {
     return existing;

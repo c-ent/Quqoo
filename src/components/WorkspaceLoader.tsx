@@ -31,41 +31,20 @@ export function WorkspaceLoader() {
 
     async function load() {
       try {
-        const meRes = await fetch("/api/auth/me", { cache: "no-store" });
-        if (meRes.ok) {
-          const mePayload = (await meRes.json()) as { user: PublicUser | null };
-          if (mePayload.user) {
-            const [accountsRes, quotasRes] = await Promise.all([
-              fetch("/api/accounts", { cache: "no-store" }),
-              fetch("/api/quotas", { cache: "no-store" }),
-            ]);
-
-            if (!accountsRes.ok || !quotasRes.ok) {
-              if (!cancelled) {
-                setState({
-                  kind: "authenticated",
-                  user: mePayload.user,
-                  accounts: [],
-                  quotas: [],
-                  error: "Unable to load your accounts from PostgreSQL. Please reload.",
-                });
-              }
-              return;
-            }
-
-            const accountsPayload = (await accountsRes.json()) as {
-              accounts: AccountWithQuotas[];
-            };
-            const quotasPayload = (await quotasRes.json()) as {
-              quotas: QuotaWithAccountIds[];
-            };
-
+        const workspaceRes = await fetch("/api/workspace", { cache: "no-store" });
+        if (workspaceRes.ok) {
+          const payload = (await workspaceRes.json()) as {
+            user: PublicUser | null;
+            accounts: AccountWithQuotas[];
+            quotas: QuotaWithAccountIds[];
+          };
+          if (payload.user) {
             if (!cancelled) {
               setState({
                 kind: "authenticated",
-                user: mePayload.user,
-                accounts: accountsPayload.accounts,
-                quotas: quotasPayload.quotas,
+                user: payload.user,
+                accounts: payload.accounts,
+                quotas: payload.quotas,
                 error: null,
               });
             }
@@ -73,7 +52,7 @@ export function WorkspaceLoader() {
           }
         }
       } catch {
-        // Fall back to guest mode if auth/me is unreachable.
+        // Fall back to guest mode if workspace bootstrap is unreachable.
       }
 
       if (!cancelled) {
