@@ -85,8 +85,22 @@ export function databaseNotConfiguredResponse(): NextResponse {
   );
 }
 
+function sanitizeErrorMessage(message: string): string {
+  return message.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, "postgresql://***").trim();
+}
+
+function getErrorCode(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code.trim().length > 0) {
+      return code.trim();
+    }
+  }
+  return undefined;
+}
+
 /**
- * Maps repository or unexpected errors into safe JSON HTTP responses.
+ * Maps repository or unexpected errors into safe, actionable JSON HTTP responses.
  */
 export function handleApiError(error: unknown): NextResponse {
   if (error instanceof RepositoryValidationError) {
@@ -96,6 +110,97 @@ export function handleApiError(error: unknown): NextResponse {
   }
 
   console.error("Quqoo API error:", error);
+
+  const code = getErrorCode(error);
+  const rawMessage = error instanceof Error ? error.message : "";
+  const sanitizedMessage = sanitizeErrorMessage(rawMessage);
+
+  if (
+    !isDatabaseConfigured() ||
+    rawMessage.includes("DATABASE_URL environment variable is required")
+  ) {
+    return databaseNotConfiguredResponse();
+  }
+
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+    return jsonError(
+      503,
+      `Database host could not be resolved (${code}). Check the hostname in DATABASE_URL.`,
+      { code },
+    );
+  }
+
+  if (code === "ECONNREFUSED") {
+    return jsonError(
+      503,
+      "Database connection was refused (ECONNREFUSED). Verify PostgreSQL is running and accessible.",
+      { code },
+    );
+  }
+
+  if (
+    code === "ETIMEDOUT" ||
+    code === "ENETUNREACH" ||
+    code === "EHOSTUNREACH" ||
+    code === "ECONNRESET"
+  ) {
+    return jsonError(
+      503,
+      `Database connection failed (${code}). Check your database host, port, and network settings.`,
+      { code },
+    );
+  }
+
+  if (code === "28P01" || code === "28000") {
+    return jsonError(
+      500,
+      `Database authentication failed (${code}). Check the username and password in DATABASE_URL.`,
+      { code },
+    );
+  }
+
+  if (code === "3D000") {
+    return jsonError(
+      500,
+      "Database does not exist (3D000). Check the database name in DATABASE_URL.",
+      { code },
+    );
+  }
+
+  if (code === "42P01") {
+    return jsonError(
+      500,
+      "Database table is missing (42P01). Schema initialization failed or has not run.",
+      { code },
+    );
+  }
+
+  if (code === "23505") {
+    return jsonError(409, "A conflicting record already exists (23505).", { code });
+  }
+
+  if (
+    code === "SELF_SIGNED_CERT_IN_CHAIN" ||
+    code === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
+    code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+    code === "ERR_TLS_CERT_ALTNAME_INVALID" ||
+    /ssl|certificate|tls/i.test(rawMessage)
+  ) {
+    return jsonError(
+      500,
+      `Database SSL/TLS error${code ? ` (${code})` : ""}: ${sanitizedMessage || "Check sslmode in DATABASE_URL."}`,
+      code ? { code } : undefined,
+    );
+  }
+
+  if (sanitizedMessage.length > 0) {
+    return jsonError(
+      500,
+      `Internal server error${code ? ` (${code})` : ""}: ${sanitizedMessage}`,
+      code ? { code } : undefined,
+    );
+  }
+
   return jsonError(500, "Internal server error.");
 }
 
