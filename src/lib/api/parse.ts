@@ -10,6 +10,8 @@ import {
 import { PROVIDER_PRESETS } from "@/domain/providers";
 import { QUOTA_TYPES } from "@/domain/quota";
 import { extractQuotaFromText } from "@/domain/text-extractor";
+import type { AuthenticatedUser } from "@/lib/auth";
+import { requireSessionUser } from "./auth";
 import { formatZodIssues, jsonError, parseJsonBody } from "./http";
 
 export const MAX_PARSE_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -40,6 +42,7 @@ export type ParseErrorCode =
   | "EMPTY_IMAGE"
   | "IMAGE_TOO_LARGE"
   | "GEMINI_API_KEY_MISSING"
+  | "GEMINI_KEY_REQUIRED"
   | "GEMINI_RATE_LIMITED"
   | "GEMINI_AUTH_ERROR"
   | "GEMINI_MODEL_NOT_FOUND"
@@ -71,6 +74,8 @@ export type GeminiGenerateFn = (
 export interface ParseHandlersOptions {
   generateContent?: GeminiGenerateFn;
   getApiKey?: () => string | undefined;
+  getUser?: (request: Request) => Promise<AuthenticatedUser | null>;
+  requireAuth?: boolean;
   model?: string;
   fallbackModels?: readonly string[];
 }
@@ -919,10 +924,19 @@ function resolveModelCandidates(options: ParseHandlersOptions): string[] {
  */
 export function createParseHandlers(options: ParseHandlersOptions = {}) {
   const generateContent = options.generateContent ?? createDefaultGeminiGenerateFn();
-  const getApiKey = options.getApiKey ?? (() => process.env.GEMINI_API_KEY);
+  const shouldRequireAuth = options.requireAuth ?? true;
 
   return {
     async parseScreenshot(request: Request): Promise<NextResponse> {
+      let currentUser: AuthenticatedUser | null = null;
+      if (shouldRequireAuth) {
+        const auth = await requireSessionUser(request, { getUser: options.getUser });
+        if ("response" in auth) {
+          return auth.response;
+        }
+        currentUser = auth.user;
+      }
+
       const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
       const payloadResult = contentType.includes("multipart/form-data")
         ? await extractMultipartPayload(request)
@@ -942,8 +956,20 @@ export function createParseHandlers(options: ParseHandlersOptions = {}) {
         return NextResponse.json(normalized, { status: 200 });
       }
 
-      const apiKey = getApiKey()?.trim();
+      const apiKey = options.getApiKey
+        ? options.getApiKey()?.trim()
+        : currentUser?.geminiApiKey?.trim() ||
+          (currentUser?.isOwner ? process.env.GEMINI_API_KEY?.trim() : undefined);
+
       if (!apiKey) {
+        if (currentUser && !currentUser.isOwner) {
+          return parseErrorResponse(
+            403,
+            "GEMINI_KEY_REQUIRED",
+            "No personal Gemini API key configured. Using local OCR instead.",
+            { fallbackToManual: true },
+          );
+        }
         return parseErrorResponse(
           503,
           "GEMINI_API_KEY_MISSING",

@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AccountsWorkspace } from "./AccountsWorkspace";
+import { SettingsModal } from "./SettingsModal";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -127,8 +128,8 @@ describe("AccountsWorkspace", () => {
     expect(html).toContain('aria-label="Filter to Claude only"');
   });
 
-  it("renders Name or email and Alias or profile hint labels in AccountForm", () => {
-    const html = renderToStaticMarkup(
+  it("renders step-by-step create wizard and Name or email / Alias or profile hint in edit mode", () => {
+    const createHtml = renderToStaticMarkup(
       createElement(AccountForm, {
         mode: "create",
         onSubmit: vi.fn(),
@@ -136,8 +137,30 @@ describe("AccountsWorkspace", () => {
       }),
     );
 
-    expect(html).toContain("Name or email");
-    expect(html).toContain("Alias or profile hint");
+    expect(createHtml).toContain("Account setup steps");
+    expect(createHtml).toContain("Provider");
+    expect(createHtml).toContain("Details");
+    expect(createHtml).toContain("Starting limit");
+    expect(createHtml).toContain("Next");
+
+    const editHtml = renderToStaticMarkup(
+      createElement(AccountForm, {
+        mode: "edit",
+        initialAccount: {
+          id: "acc-edit",
+          provider: "Claude",
+          label: "Work",
+          profile_hint: null,
+          notes: null,
+          created_at: "2026-12-08T10:00:00.000Z",
+        },
+        onSubmit: vi.fn(),
+        onCancel: vi.fn(),
+      }),
+    );
+
+    expect(editHtml).toContain("Name or email");
+    expect(editHtml).toContain("Alias or profile hint");
   });
 
   it("renders Hide emails setting and promotes alias when hide emails is enabled", () => {
@@ -175,9 +198,21 @@ describe("AccountsWorkspace", () => {
       }),
     );
 
-    expect(html).toContain("Hide emails");
+    expect(html).toContain("Settings");
     expect(html).toContain("Haze");
-    expect(html).toContain("Antigravity · Haze");
-    expect(html).not.toContain("haze74799@gmail.com");
+    expect(html).toContain("blur-[5px]");
+    expect(html).toContain("haze74799@gmail.com");
+
+    const settingsHtml = renderToStaticMarkup(
+      createElement(SettingsModal, {
+        open: true,
+        user: null,
+        theme: "dark",
+        onToggleTheme: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(settingsHtml).toContain("Hide emails");
+    expect(settingsHtml).toContain("Appearance");
   });
 });

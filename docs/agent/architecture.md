@@ -22,10 +22,12 @@ Read this when changing data flow, storage, auth, or module boundaries. Only wha
 
 - Hosted PostgreSQL (Supabase or Neon) connected via `DATABASE_URL` in `.env` / Vercel environment variables.
 - Core relational entities:
-  - `accounts`: `id`, `provider`, `label`, `profile_hint`, `notes`, `created_at`
-  - `quotas`: `id`, `name`, `type` (`rolling` | `weekly` | `credits`), `window_minutes`, `remaining_value`, `max_value`, `resets_at`, `notified_at`, `updated_at`
+  - `users`: `id`, `email`, `name`, `password_hash`, `gemini_api_key_enc`, `api_token`, `is_owner`, `created_at`
+  - `sessions`: `id` (SHA-256 token hash), `user_id`, `expires_at`, `created_at`
+  - `accounts`: `id`, `user_id`, `provider`, `label`, `profile_hint`, `notes`, `created_at`
+  - `quotas`: `id`, `user_id`, `name`, `type` (`rolling` | `weekly` | `credits`), `window_minutes`, `remaining_value`, `max_value`, `resets_at`, `notified_at`, `updated_at`
   - `account_quotas`: `account_id`, `quota_id` (many-to-many join table enabling shared quota pools across multiple surfaces)
-  - `snapshots`: `id`, `quota_id`, `account_id`, `source` (`screenshot` | `manual` | `webhook`), `remaining_value`, `resets_at`, `raw_parsed_json`, `logged_at`
+  - `snapshots`: `id`, `user_id`, `quota_id`, `account_id`, `source` (`screenshot` | `manual` | `webhook`), `remaining_value`, `resets_at`, `raw_parsed_json`, `logged_at`
 - Raw clipboard images are held in memory only during `/api/parse` execution and are never persisted to disk or object storage.
 
 ## External services

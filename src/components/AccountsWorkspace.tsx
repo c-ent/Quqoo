@@ -21,12 +21,12 @@ import type {
   AccountWithQuotas,
   QuotaWithAccountIds,
 } from "@/data/repository";
-import { type QuotaAction } from "@/domain/actions";
+import { applyQuotaAction, type QuotaAction } from "@/domain/actions";
 import {
   findEligibleResetNotifications,
   type ResetNotificationSettings,
 } from "@/domain/notifications";
-import type { ParsedQuotaResult } from "@/domain/parse";
+import { inferWindowMinutesForMeter, type ParsedQuotaResult } from "@/domain/parse";
 import { redactEmailText, resolveAccountDisplay } from "@/domain/privacy";
 import {
   groupAccountsByProvider,
@@ -72,6 +72,16 @@ import {
   type ParseConfirmSubmitPayload,
 } from "./ParseConfirmToast";
 import { QuotaModal, type QuotaFormSubmitValues } from "./QuotaModal";
+import type { PublicUser } from "@/lib/auth";
+import {
+  appendGuestSnapshot,
+  createGuestId,
+  readGuestWorkspace,
+  rebuildAccountsWithQuotas,
+  writeGuestWorkspace,
+  type GuestWorkspaceData,
+} from "@/lib/guest-store";
+import { AuthModal } from "./AuthGate";
 import { ProviderIcon } from "./ProviderIcon";
 import { MobileQuickUpdateBar, ResetTimeline } from "./ResetTimeline";
 import { ScreenshotPasteModal } from "./ScreenshotPasteModal";
@@ -82,6 +92,8 @@ export interface AccountsWorkspaceProps {
   dbConfigured: boolean;
   initialError?: string | null;
   initialNowIso: string;
+  initialUser?: PublicUser | null;
+  isGuestMode?: boolean;
 }
 
 type EnrichedAccount = Omit<AccountWithQuotas, "quotas"> & {
@@ -143,9 +155,13 @@ export function AccountsWorkspace({
   dbConfigured,
   initialError = null,
   initialNowIso,
+  initialUser = null,
+  isGuestMode = false,
 }: AccountsWorkspaceProps) {
   const router = useRouter();
 
+  const [currentUser, setCurrentUser] = useState<PublicUser | null>(initialUser);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<AccountWithQuotas[]>(initialAccounts);
   const [quotas, setQuotas] = useState<QuotaWithAccountIds[]>(initialQuotas);
   const [bannerError, setBannerError] = useState<string | null>(initialError);
@@ -312,6 +328,10 @@ export function AccountsWorkspace({
             image: compressed.blob,
             mimeType: compressed.mimeType,
             capturedAt,
+            guestMode: isGuestMode,
+            preferLocalOcr: currentUser
+              ? !currentUser.hasGeminiKey && !currentUser.isOwner
+              : false,
             accountContext: targetAccount
               ? {
                   accountId: targetAccount.id,
@@ -428,6 +448,7 @@ export function AccountsWorkspace({
           const result = await submitTextForParse({
             text: rawText,
             capturedAt,
+            guestMode: isGuestMode,
             accountContext: targetAccount
               ? {
                   accountId: targetAccount.id,
@@ -783,7 +804,39 @@ export function AccountsWorkspace({
     setHoveredPasteAccountId((prev) => (prev === accountId ? null : prev));
   }, []);
 
+  const commitGuestWorkspace = useCallback(
+    (
+      updater: (current: GuestWorkspaceData) => {
+        accounts: AccountRecord[];
+        quotas: QuotaWithAccountIds[];
+        snapshots: GuestWorkspaceData["snapshots"];
+      },
+    ) => {
+      const current = readGuestWorkspace();
+      const next = updater(current);
+      const nextAccountsWithQuotas = rebuildAccountsWithQuotas(next.accounts, next.quotas);
+      const nextData: GuestWorkspaceData = {
+        accounts: nextAccountsWithQuotas,
+        quotas: next.quotas,
+        snapshots: next.snapshots,
+      };
+      writeGuestWorkspace(nextData);
+      setAccounts(nextAccountsWithQuotas);
+      setQuotas(next.quotas);
+      setNowMs(Date.now());
+    },
+    [],
+  );
+
   const refreshData = useCallback(async () => {
+    if (isGuestMode) {
+      const guest = readGuestWorkspace();
+      setAccounts(guest.accounts);
+      setQuotas(guest.quotas);
+      setNowMs(Date.now());
+      return;
+    }
+
     const [accountsRes, quotasRes] = await Promise.all([
       fetch("/api/accounts", { cache: "no-store" }),
       fetch("/api/quotas", { cache: "no-store" }),
@@ -871,11 +924,76 @@ export function AccountsWorkspace({
     setBannerError(null);
     try {
       const isEdit = accountModalState.mode === "edit" && accountModalState.account;
+      const { initial_quota, ...accountPayload } = values;
+
+      if (isGuestMode) {
+        const nowIso = new Date().toISOString();
+        commitGuestWorkspace((current) => {
+          if (isEdit) {
+            const targetId = accountModalState.account!.id;
+            const nextAccounts = current.accounts.map((acc) =>
+              acc.id === targetId
+                ? {
+                    ...acc,
+                    provider: accountPayload.provider,
+                    label: accountPayload.label,
+                    profile_hint: accountPayload.profile_hint ?? null,
+                    notes: accountPayload.notes ?? null,
+                  }
+                : acc,
+            );
+            return { accounts: nextAccounts, quotas: current.quotas, snapshots: current.snapshots };
+          }
+
+          const newAccountId = createGuestId("guest-acc");
+          const newAccount: AccountRecord = {
+            id: newAccountId,
+            provider: accountPayload.provider,
+            label: accountPayload.label,
+            profile_hint: accountPayload.profile_hint ?? null,
+            notes: accountPayload.notes ?? null,
+            created_at: nowIso,
+          };
+
+          const linkedIds = new Set(accountPayload.link_quota_ids ?? []);
+          let nextQuotas = current.quotas.map((q) =>
+            linkedIds.has(q.id) && !q.account_ids.includes(newAccountId)
+              ? { ...q, account_ids: [...q.account_ids, newAccountId] }
+              : q,
+          );
+
+          if (initial_quota && linkedIds.size === 0) {
+            nextQuotas = [
+              {
+                id: createGuestId("guest-quota"),
+                name: initial_quota.name,
+                type: initial_quota.type,
+                window_minutes: initial_quota.window_minutes ?? null,
+                remaining_value: initial_quota.remaining_value,
+                max_value: initial_quota.max_value,
+                resets_at: null,
+                notified_at: null,
+                updated_at: nowIso,
+                account_ids: [newAccountId],
+              },
+              ...nextQuotas,
+            ];
+          }
+
+          return {
+            accounts: [...current.accounts, newAccount],
+            quotas: nextQuotas,
+            snapshots: current.snapshots,
+          };
+        });
+        closeAccountModal();
+        return;
+      }
+
       const endpoint = isEdit
         ? `/api/accounts/${encodeURIComponent(accountModalState.account!.id)}`
         : "/api/accounts";
       const method = isEdit ? "PATCH" : "POST";
-      const { initial_quota, ...accountPayload } = values;
 
       const response = await fetch(endpoint, {
         method,
@@ -928,6 +1046,31 @@ export function AccountsWorkspace({
     setBusy(true);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        const nowIso = new Date().toISOString();
+        commitGuestWorkspace((current) => ({
+          accounts: current.accounts,
+          quotas: [
+            {
+              id: createGuestId("guest-quota"),
+              name: values.name,
+              type: values.type,
+              window_minutes: values.window_minutes ?? null,
+              remaining_value: values.remaining_value,
+              max_value: values.max_value,
+              resets_at: values.resets_at ?? null,
+              notified_at: null,
+              updated_at: nowIso,
+              account_ids: [...(values.account_ids ?? [])],
+            },
+            ...current.quotas,
+          ],
+          snapshots: current.snapshots,
+        }));
+        closeQuotaModal();
+        return;
+      }
+
       const response = await fetch("/api/quotas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -956,6 +1099,31 @@ export function AccountsWorkspace({
     setBusy(true);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        const nowIso = new Date().toISOString();
+        commitGuestWorkspace((current) => ({
+          accounts: current.accounts,
+          quotas: current.quotas.map((q) =>
+            q.id === quotaId
+              ? {
+                  ...q,
+                  name: values.name,
+                  type: values.type,
+                  window_minutes: values.window_minutes ?? null,
+                  remaining_value: values.remaining_value,
+                  max_value: values.max_value,
+                  resets_at: values.resets_at ?? null,
+                  notified_at: values.resets_at !== undefined ? null : q.notified_at,
+                  updated_at: nowIso,
+                }
+              : q,
+          ),
+          snapshots: current.snapshots,
+        }));
+        closeQuotaModal();
+        return;
+      }
+
       const response = await fetch(`/api/quotas/${encodeURIComponent(quotaId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -991,6 +1159,20 @@ export function AccountsWorkspace({
     setBusy(true);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        commitGuestWorkspace((current) => ({
+          accounts: current.accounts,
+          quotas: current.quotas.map((q) =>
+            q.id === quotaId && !q.account_ids.includes(accountId)
+              ? { ...q, account_ids: [...q.account_ids, accountId] }
+              : q,
+          ),
+          snapshots: current.snapshots,
+        }));
+        closeQuotaModal();
+        return;
+      }
+
       const response = await fetch(`/api/quotas/${encodeURIComponent(quotaId)}/accounts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1019,6 +1201,19 @@ export function AccountsWorkspace({
     setBusy(true);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        commitGuestWorkspace((current) => ({
+          accounts: current.accounts,
+          quotas: current.quotas.map((q) =>
+            q.id === quotaId
+              ? { ...q, account_ids: q.account_ids.filter((id) => id !== accountId) }
+              : q,
+          ),
+          snapshots: current.snapshots,
+        }));
+        return;
+      }
+
       const response = await fetch(
         `/api/quotas/${encodeURIComponent(quotaId)}/accounts?account_id=${encodeURIComponent(accountId)}`,
         { method: "DELETE" },
@@ -1048,6 +1243,46 @@ export function AccountsWorkspace({
     setBusy(true);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        const actionNow = new Date();
+        const transition = applyQuotaAction(quota, action, { now: actionNow });
+        if (!transition.ok) {
+          setBannerError(transition.message);
+          return;
+        }
+        const nowIso = actionNow.toISOString();
+        commitGuestWorkspace((current) => {
+          const nextQuotas = current.quotas.map((q) =>
+            q.id === quota.id
+              ? {
+                  ...q,
+                  remaining_value: transition.update.remaining_value,
+                  resets_at: transition.update.resets_at ?? null,
+                  notified_at: transition.update.clear_notified_at ? null : q.notified_at,
+                  updated_at: nowIso,
+                }
+              : q,
+          );
+          const nextSnapshots = transition.update.shouldLogSnapshot
+            ? appendGuestSnapshot(current, {
+                quota,
+                account,
+                source: transition.update.snapshotSource ?? "manual",
+                remaining_value: transition.update.remaining_value,
+                resets_at: transition.update.resets_at ?? null,
+                logged_at: nowIso,
+              })
+            : current.snapshots;
+          return {
+            accounts: current.accounts,
+            quotas: nextQuotas,
+            snapshots: nextSnapshots,
+          };
+        });
+        setConfirmState(null);
+        return;
+      }
+
       const response = await fetch(`/api/quotas/${encodeURIComponent(quota.id)}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1078,11 +1313,99 @@ export function AccountsWorkspace({
     void executeQuotaAction(account, quota, "hit_limit");
   };
 
+  const applyGuestParsedBatch = useCallback(
+    (
+      accountId: string,
+      items: ParseConfirmSubmitPayload["items"],
+      rawParsedJson: ParseConfirmSubmitPayload["rawParsedJson"],
+    ) => {
+      const nowIso = new Date().toISOString();
+      commitGuestWorkspace((current) => {
+        const targetAccount = current.accounts.find((a) => a.id === accountId) ?? null;
+        let nextQuotas = [...current.quotas];
+        let nextSnapshots = [...current.snapshots];
+
+        for (const item of items) {
+          if (item.mode === "update") {
+            const existing = nextQuotas.find((q) => q.id === item.quotaId);
+            if (!existing) {
+              continue;
+            }
+            nextQuotas = nextQuotas.map((q) =>
+              q.id === existing.id
+                ? {
+                    ...q,
+                    remaining_value: item.remainingValue,
+                    max_value: item.maxValue,
+                    resets_at: item.resetsAtIso,
+                    notified_at: null,
+                    updated_at: nowIso,
+                  }
+                : q,
+            );
+            nextSnapshots = appendGuestSnapshot(
+              { ...current, snapshots: nextSnapshots },
+              {
+                quota: existing,
+                account: targetAccount,
+                source: "screenshot",
+                remaining_value: item.remainingValue,
+                resets_at: item.resetsAtIso,
+                raw_parsed_json: rawParsedJson ?? null,
+                logged_at: nowIso,
+              },
+            );
+          } else {
+            const createdQuota: QuotaWithAccountIds = {
+              id: createGuestId("guest-quota"),
+              name: item.name,
+              type: item.meterType,
+              window_minutes: inferWindowMinutesForMeter(item.name, item.meterType),
+              remaining_value: item.remainingValue,
+              max_value: item.maxValue,
+              resets_at: item.resetsAtIso,
+              notified_at: null,
+              updated_at: nowIso,
+              account_ids: [accountId],
+            };
+            nextQuotas = [createdQuota, ...nextQuotas];
+            nextSnapshots = appendGuestSnapshot(
+              { ...current, snapshots: nextSnapshots },
+              {
+                quota: createdQuota,
+                account: targetAccount,
+                source: "screenshot",
+                remaining_value: item.remainingValue,
+                resets_at: item.resetsAtIso,
+                raw_parsed_json: rawParsedJson ?? null,
+                logged_at: nowIso,
+              },
+            );
+          }
+        }
+
+        return {
+          accounts: current.accounts,
+          quotas: nextQuotas,
+          snapshots: nextSnapshots,
+        };
+      });
+    },
+    [commitGuestWorkspace],
+  );
+
   const handleConfirmParsedScreenshot = async (payload: ParseConfirmSubmitPayload) => {
     setBusy(true);
     setConfirmToastError(null);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        applyGuestParsedBatch(payload.accountId, payload.items, payload.rawParsedJson);
+        setPasteState({ phase: "idle" });
+        setConfirmToastError(null);
+        return;
+      }
+
       const result = await submitParsedMeterBatchClient({
         accountId: payload.accountId,
         items: payload.items,
@@ -1118,6 +1441,30 @@ export function AccountsWorkspace({
     setConfirmToastError(null);
     setBannerError(null);
     try {
+      if (isGuestMode) {
+        const nowIso = new Date().toISOString();
+        const newAccountId = createGuestId("guest-acc");
+        commitGuestWorkspace((current) => ({
+          accounts: [
+            ...current.accounts,
+            {
+              id: newAccountId,
+              provider: payload.provider,
+              label: payload.label,
+              profile_hint: null,
+              notes: null,
+              created_at: nowIso,
+            },
+          ],
+          quotas: current.quotas,
+          snapshots: current.snapshots,
+        }));
+        applyGuestParsedBatch(newAccountId, payload.items, payload.rawParsedJson);
+        setPasteState({ phase: "idle" });
+        setConfirmToastError(null);
+        return;
+      }
+
       const accountResponse = await fetch("/api/accounts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1179,6 +1526,40 @@ export function AccountsWorkspace({
     setBannerError(null);
     setConfirmState((prev) => (prev ? { ...prev, error: null } : null));
     try {
+      if (isGuestMode) {
+        commitGuestWorkspace((current) => {
+          if (confirmState.kind === "delete-account") {
+            const targetId = confirmState.account.id;
+            const nextAccounts = current.accounts.filter((a) => a.id !== targetId);
+            const nextQuotas = current.quotas
+              .map((q) => ({
+                ...q,
+                account_ids: q.account_ids.filter((id) => id !== targetId),
+              }))
+              .filter((q) => q.account_ids.length > 0);
+            return {
+              accounts: nextAccounts,
+              quotas: nextQuotas,
+              snapshots: current.snapshots,
+            };
+          }
+          const targetQuotaId = confirmState.quota.id;
+          return {
+            accounts: current.accounts,
+            quotas: current.quotas.filter((q) => q.id !== targetQuotaId),
+            snapshots: current.snapshots.filter((s) => s.quota_id !== targetQuotaId),
+          };
+        });
+        if (
+          confirmState.kind === "delete-account" &&
+          confirmState.account.id === selectedPasteAccountId
+        ) {
+          setSelectedPasteAccountId(null);
+        }
+        setConfirmState(null);
+        return;
+      }
+
       const endpoint =
         confirmState.kind === "delete-account"
           ? `/api/accounts/${encodeURIComponent(confirmState.account.id)}`
@@ -1585,6 +1966,10 @@ export function AccountsWorkspace({
       sidebarContent={sidebarContent}
       alertsEnabled={alertsEnabled}
       onOpenAlerts={() => setNotificationsModalOpen(true)}
+      currentUser={currentUser}
+      onUserUpdated={setCurrentUser}
+      isGuestMode={isGuestMode}
+      onOpenAuthModal={() => setAuthModalOpen(true)}
     >
       <div className="space-y-4">
         {!dbConfigured ? (
@@ -1844,46 +2229,6 @@ export function AccountsWorkspace({
                     </div>
                   ) : null}
                 </div>
-
-                <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
-                        1
-                      </span>
-                      <span>Add what you use</span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
-                      Pick your AI tools (e.g. Personal, Work). Each account gets a ready-to-use
-                      limit tracker automatically.
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
-                        2
-                      </span>
-                      <span>Update in 2 seconds</span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
-                      Press <kbd className="font-mono text-[var(--ink-primary)]">Ctrl+V</kbd> with
-                      copied usage text or a screenshot anytime, or click{" "}
-                      <strong className="text-[var(--ink-primary)]">Hit limit</strong> when blocked.
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
-                        3
-                      </span>
-                      <span>See what&apos;s ready next</span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
-                      Quqoo sorts your accounts by available capacity and counts down until locked
-                      ones unlock.
-                    </p>
-                  </div>
-                </div>
               </section>
             ) : filteredAccounts.length === 0 ? (
               <section className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-card)] px-6 py-10 text-center">
@@ -2142,6 +2487,13 @@ export function AccountsWorkspace({
           onAddMeter={openCreateQuota}
         />
       ) : null}
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode="signup"
+        guestItemCount={accounts.length + quotas.length}
+        onClose={() => setAuthModalOpen(false)}
+      />
     </AppShell>
   );
 }

@@ -79,6 +79,18 @@ function createInMemoryNotificationRepo(initial?: {
   return repo as unknown as QuqooRepository & { getClaimCount: () => number };
 }
 
+const TEST_AUTH = {
+  getUser: async () => ({
+    id: "user-1",
+    email: "user@example.com",
+    name: "Test User",
+    hasGeminiKey: false,
+    isOwner: true,
+    apiToken: "quqoo_test",
+    geminiApiKey: null,
+  }),
+};
+
 describe("POST /api/notifications/reset handler", () => {
   it("claims a reset window atomically and dispatches at most one outbound webhook", async () => {
     const repo = createInMemoryNotificationRepo({
@@ -119,6 +131,7 @@ describe("POST /api/notifications/reset handler", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     const now = new Date("2026-12-07T19:00:05.000Z");
     const handlers = createNotificationsHandlers(async () => repo, {
+      ...TEST_AUTH,
       now: () => now,
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
@@ -208,6 +221,7 @@ describe("POST /api/notifications/reset handler", () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const fetchMock = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
     const handlers = createNotificationsHandlers(async () => repo, {
+      ...TEST_AUTH,
       now: () => new Date("2026-12-07T19:00:00.000Z"),
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
@@ -245,6 +259,7 @@ describe("POST /api/notifications/reset handler", () => {
     const repo = createInMemoryNotificationRepo();
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     const handlers = createNotificationsHandlers(async () => repo, {
+      ...TEST_AUTH,
       now: () => new Date("2026-12-07T19:00:00.000Z"),
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
@@ -291,7 +306,7 @@ describe("POST /api/notifications/reset handler", () => {
   });
 
   it("returns 503 when database is not configured for non-test reset claims", async () => {
-    const handlers = createNotificationsHandlers(async () => null);
+    const handlers = createNotificationsHandlers(async () => null, TEST_AUTH);
     const res = await handlers.triggerResetAlerts(
       new Request("http://localhost/api/notifications/reset", {
         method: "POST",

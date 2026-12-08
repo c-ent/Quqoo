@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 
 const handlers = createQuotasHandlers(resolveConfiguredRepository);
 
-export async function GET() {
-  return handlers.listQuotas();
+export async function GET(request: Request) {
+  return handlers.listQuotas(request);
 }
 
 export async function POST(request: Request) {

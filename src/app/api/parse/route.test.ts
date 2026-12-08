@@ -6,13 +6,23 @@ import {
   resolveParsedResetsAt,
 } from "@/domain/parse";
 
-const { generateContentMock, googleGenAIConstructorMock } = vi.hoisted(() => {
+const { generateContentMock, googleGenAIConstructorMock, getCurrentUserMock } = vi.hoisted(() => {
   const generateContent = vi.fn();
   const constructorSpy = vi.fn();
+  const getCurrentUser = vi.fn();
 
   return {
     generateContentMock: generateContent,
     googleGenAIConstructorMock: constructorSpy,
+    getCurrentUserMock: getCurrentUser,
+  };
+});
+
+vi.mock("@/lib/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth")>();
+  return {
+    ...actual,
+    getCurrentUserFromRequest: getCurrentUserMock,
   };
 });
 
@@ -114,6 +124,15 @@ describe("POST /api/parse", () => {
     vi.clearAllMocks();
     process.env.GEMINI_API_KEY = "test-gemini-key";
     delete process.env.GEMINI_MODEL;
+    getCurrentUserMock.mockResolvedValue({
+      id: "owner-1",
+      email: "owner@example.com",
+      name: "Owner",
+      hasGeminiKey: false,
+      isOwner: true,
+      apiToken: "quqoo_test_token",
+      geminiApiKey: null,
+    });
   });
 
   afterEach(() => {
@@ -508,6 +527,46 @@ describe("POST /api/parse", () => {
       name: "Gemini Models - 5h limit",
       quota_percent_remaining: 61,
       resets_at: "2026-12-07T19:28:54.000Z",
+    });
+  });
+
+  it("returns 401 when unauthenticated and 403 GEMINI_KEY_REQUIRED for non-owner users without a key", async () => {
+    getCurrentUserMock.mockResolvedValueOnce(null);
+    const unauthRes = await POST(
+      new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: TINY_PNG_DATA_URL,
+          capturedAt: "2026-12-08T10:00:00+08:00",
+        }),
+      }),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    getCurrentUserMock.mockResolvedValueOnce({
+      id: "user-2",
+      email: "guest@example.com",
+      name: "Guest",
+      hasGeminiKey: false,
+      isOwner: false,
+      apiToken: "quqoo_guest_token",
+      geminiApiKey: null,
+    });
+    const noKeyRes = await POST(
+      new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: TINY_PNG_DATA_URL,
+          capturedAt: "2026-12-08T10:00:00+08:00",
+        }),
+      }),
+    );
+    expect(noKeyRes.status).toBe(403);
+    expect(await noKeyRes.json()).toMatchObject({
+      code: "GEMINI_KEY_REQUIRED",
+      fallbackToManual: true,
     });
   });
 });

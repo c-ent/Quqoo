@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { SNAPSHOT_SOURCES } from "@/data/repository";
 import type { RepositoryResolver } from "./accounts";
+import { requireSessionUser, type AuthContextOptions } from "./auth";
 import {
   databaseNotConfiguredResponse,
   formatZodIssues,
@@ -40,9 +41,17 @@ function readQueryParam(searchParams: URLSearchParams, key: string): string | un
 /**
  * Builds testable Snapshot History handlers backed by the provided repository resolver.
  */
-export function createSnapshotsHandlers(resolveRepo: RepositoryResolver) {
+export function createSnapshotsHandlers(
+  resolveRepo: RepositoryResolver,
+  authOptions?: AuthContextOptions,
+) {
   return {
     async listSnapshots(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const url = new URL(request.url);
       const rawQuery = {
         account_id: readQueryParam(url.searchParams, "account_id"),
@@ -65,13 +74,16 @@ export function createSnapshotsHandlers(resolveRepo: RepositoryResolver) {
           return databaseNotConfiguredResponse();
         }
 
-        const snapshots = await repo.listSnapshots({
-          accountId: parsed.data.account_id,
-          quotaId: parsed.data.quota_id,
-          source: parsed.data.source,
-          limit: parsed.data.limit,
-          offset: parsed.data.offset,
-        });
+        const snapshots = await repo.listSnapshots(
+          {
+            accountId: parsed.data.account_id,
+            quotaId: parsed.data.quota_id,
+            source: parsed.data.source,
+            limit: parsed.data.limit,
+            offset: parsed.data.offset,
+          },
+          auth.user.id,
+        );
 
         return NextResponse.json({ snapshots }, { status: 200 });
       } catch (error) {

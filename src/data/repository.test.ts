@@ -98,7 +98,11 @@ function createInMemoryPgPool(): DbPoolLike & {
       return { rows: [], rowCount: 0 };
     }
 
-    if (sql.startsWith("CREATE TABLE") || sql.startsWith("CREATE INDEX")) {
+    if (
+      sql.startsWith("CREATE TABLE") ||
+      sql.startsWith("CREATE INDEX") ||
+      sql.startsWith("ALTER TABLE")
+    ) {
       return { rows: [], rowCount: 0 };
     }
 
@@ -192,21 +196,13 @@ function createInMemoryPgPool(): DbPoolLike & {
     }
 
     // Account-Quotas join queries
-    if (sql.includes("FROM account_quotas aq WHERE aq.account_id = $1 AND NOT EXISTS")) {
-      const accountId = String(params[0]);
-      const links = Array.from(activeState.accountQuotas).map((key) => {
-        const [aId, qId] = key.split("::");
-        return { account_id: aId, quota_id: qId };
-      });
-      const unshared = links
-        .filter((link) => link.account_id === accountId)
-        .filter(
-          (link) =>
-            !links.some(
-              (other) => other.quota_id === link.quota_id && other.account_id !== accountId,
-            ),
-        )
-        .map((link) => ({ quota_id: link.quota_id }) as T);
+    if (sql.includes("FROM quotas q WHERE NOT EXISTS")) {
+      const linkedQuotaIds = new Set(
+        Array.from(activeState.accountQuotas).map((key) => key.split("::")[1]),
+      );
+      const unshared = Array.from(activeState.quotas.keys())
+        .filter((qId) => !linkedQuotaIds.has(qId))
+        .map((qId) => ({ quota_id: qId }) as T);
       return { rows: unshared, rowCount: unshared.length };
     }
 

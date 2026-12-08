@@ -10,7 +10,11 @@ import {
 } from "react";
 import { ChevronDown, CornerDownLeft, ImageUp, Link2 } from "lucide-react";
 import type { AccountWithQuotas, QuotaWithAccountIds } from "@/data/repository";
-import { resolveAccountDisplay } from "@/domain/privacy";
+import {
+  EMAIL_BLUR_CLASSES,
+  resolveAccountDisplay,
+  shouldBlurEmailText,
+} from "@/domain/privacy";
 import {
   computeResetHorizon,
   formatHumanCountdown,
@@ -384,7 +388,15 @@ export function ResetTimeline({
                             />
                             <span className="truncate">
                               {primaryAccount.provider} ·{" "}
-                              {resolveAccountDisplay(primaryAccount, hideEmails).inlineLabel}
+                              <span
+                                className={
+                                  shouldBlurEmailText(primaryAccount.label, hideEmails)
+                                    ? EMAIL_BLUR_CLASSES
+                                    : ""
+                                }
+                              >
+                                {primaryAccount.label}
+                              </span>
                             </span>
                           </>
                         ) : (
@@ -491,12 +503,12 @@ export function MobileQuickUpdateBar({
           : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
       }`}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-        <span className="text-xs font-semibold tracking-tight text-[var(--ink-primary)]">
+      <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+        <span className="whitespace-nowrap text-xs font-semibold tracking-tight text-[var(--ink-primary)]">
           Quick Update
         </span>
 
-        <div className="relative min-w-0 max-w-[200px]">
+        <div className="relative min-w-0 max-w-[180px]">
           <label htmlFor="mobile-paste-target-account-select" className="sr-only">
             Account to update
           </label>
@@ -512,7 +524,7 @@ export function MobileQuickUpdateBar({
               }
             }}
             disabled={busy}
-            className="min-h-11 w-full appearance-none truncate rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-2.5 pr-7 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-ring)] focus:outline-none disabled:opacity-50"
+            className="h-9 w-full appearance-none truncate rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-2.5 pr-7 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-ring)] focus:outline-none disabled:opacity-50"
           >
             <option value="">Auto-detect</option>
             {accounts.map((account) => (
@@ -528,13 +540,13 @@ export function MobileQuickUpdateBar({
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+      <form onSubmit={handleSubmit} className="space-y-2">
         <label htmlFor="mobile-quick-paste-text-input" className="sr-only">
           Paste usage text or screenshot
         </label>
         <textarea
           id="mobile-quick-paste-text-input"
-          rows={1}
+          rows={2}
           value={quickText}
           onChange={(event) => setQuickText(event.target.value)}
           onPaste={handlePaste}
@@ -550,50 +562,53 @@ export function MobileQuickUpdateBar({
           }}
           disabled={busy}
           placeholder="Paste usage text or screenshot…"
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2.5 text-xs leading-5 text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none disabled:opacity-50"
+          className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-xs leading-5 text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none disabled:opacity-50"
         />
 
-        <input
-          ref={fileInputRef}
-          id="mobile-screenshot-upload-input"
-          name="mobile-screenshot"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/*"
-          className="sr-only"
-          aria-label="Upload usage screenshot"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) {
-              onUploadFile(file);
-              event.target.value = "";
-            }
-          }}
-        />
+        <div className="flex items-center justify-between gap-2">
+          <input
+            ref={fileInputRef}
+            id="mobile-screenshot-upload-input"
+            name="mobile-screenshot"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/*"
+            className="sr-only"
+            aria-label="Upload usage screenshot"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) {
+                onUploadFile(file);
+                event.target.value = "";
+              }
+            }}
+          />
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={busy}
-          title="Upload usage screenshot"
-          aria-label="Upload usage screenshot"
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <ImageUp className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy}
+            title="Upload usage screenshot"
+            aria-label="Upload usage screenshot"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ImageUp className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Upload screenshot</span>
+          </button>
 
-        <button
-          type="submit"
-          disabled={busy || !hasText}
-          aria-label="Apply pasted usage text"
-          className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors ${
-            hasText && !busy
-              ? "bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)]"
-              : "cursor-not-allowed border border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-tertiary)]"
-          }`}
-        >
-          <span>Apply</span>
-          <CornerDownLeft className="h-3 w-3 opacity-75" aria-hidden="true" />
-        </button>
+          <button
+            type="submit"
+            disabled={busy || !hasText}
+            aria-label="Apply pasted usage text"
+            className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-4 text-xs font-semibold transition-colors ${
+              hasText && !busy
+                ? "bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)]"
+                : "cursor-not-allowed border border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-tertiary)]"
+            }`}
+          >
+            <span>Apply</span>
+            <CornerDownLeft className="h-3 w-3 opacity-75" aria-hidden="true" />
+          </button>
+        </div>
       </form>
     </section>
   );

@@ -196,10 +196,22 @@ function createInMemoryQuotaRepo() {
   return repo as unknown as QuqooRepository;
 }
 
+const TEST_AUTH = {
+  getUser: async () => ({
+    id: "user-1",
+    email: "user@example.com",
+    name: "Test User",
+    hasGeminiKey: false,
+    isOwner: true,
+    apiToken: "quqoo_test",
+    geminiApiKey: null,
+  }),
+};
+
 describe("quotas and shared pool API handlers", () => {
   it("validates quota meter creation with Zod", async () => {
     const repo = createInMemoryQuotaRepo();
-    const handlers = createQuotasHandlers(async () => repo);
+    const handlers = createQuotasHandlers(async () => repo, TEST_AUTH);
 
     const invalidType = await handlers.createQuota(
       new Request("http://localhost/api/quotas", {
@@ -238,7 +250,7 @@ describe("quotas and shared pool API handlers", () => {
 
   it("links two Claude accounts to one shared 5h meter and preserves meter on unlink", async () => {
     const repo = createInMemoryQuotaRepo();
-    const handlers = createQuotasHandlers(async () => repo);
+    const handlers = createQuotasHandlers(async () => repo, TEST_AUTH);
 
     const claudeWeb = await repo.createAccount({
       provider: "Claude",
@@ -352,6 +364,7 @@ describe("quotas and shared pool API handlers", () => {
       getSnapshots: () => SnapshotRecord[];
     };
     const handlers = createQuotasHandlers(async () => repo, {
+      ...TEST_AUTH,
       now: () => new Date("2026-12-07T14:00:00.000Z"),
     });
 
@@ -531,6 +544,7 @@ describe("quotas and shared pool API handlers", () => {
     const repo = createInMemoryQuotaRepo();
     const typedRepo = repo as ReturnType<typeof createInMemoryQuotaRepo> & QuqooRepository;
     const handlers = createQuotasHandlers(async () => typedRepo, {
+      ...TEST_AUTH,
       now: () => new Date("2026-12-07T17:00:00.000Z"),
     });
 
@@ -646,7 +660,7 @@ describe("quotas and shared pool API handlers", () => {
     expect(invalidRes.status).toBe(400);
 
     // Returns 503 when database is not configured.
-    const noDbHandlers = createQuotasHandlers(async () => null);
+    const noDbHandlers = createQuotasHandlers(async () => null, TEST_AUTH);
     const noDbRes = await noDbHandlers.confirmParsedQuota(
       new Request(`http://localhost/api/quotas/${creditsPool.id}/confirm`, {
         method: "POST",
@@ -661,11 +675,17 @@ describe("quotas and shared pool API handlers", () => {
     expect(noDbRes.status).toBe(503);
 
     // Delete quota removes it cleanly and returns 404 on repeat delete.
-    const deleteRes = await handlers.deleteQuota(creditsPool.id);
+    const deleteRes = await handlers.deleteQuota(
+      new Request(`http://localhost/api/quotas/${creditsPool.id}`, { method: "DELETE" }),
+      creditsPool.id,
+    );
     expect(deleteRes.status).toBe(200);
     expect(await deleteRes.json()).toEqual({ deleted: true });
 
-    const repeatDeleteRes = await handlers.deleteQuota(creditsPool.id);
+    const repeatDeleteRes = await handlers.deleteQuota(
+      new Request(`http://localhost/api/quotas/${creditsPool.id}`, { method: "DELETE" }),
+      creditsPool.id,
+    );
     expect(repeatDeleteRes.status).toBe(404);
   });
 });

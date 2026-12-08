@@ -2,19 +2,18 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
-  Bell,
-  BellRing,
-  Eye,
-  EyeOff,
   History,
+  LogIn,
+  LogOut,
   Menu,
-  Moon,
-  Sun,
+  Settings,
   X,
 } from "lucide-react";
-import { setHideEmailsPreference, useHideEmails } from "@/lib/privacy-client";
+import type { PublicUser } from "@/lib/auth";
+import { SettingsModal } from "./SettingsModal";
 
 export type AppRoute = "overview" | "history";
 export type ThemeMode = "dark" | "light";
@@ -72,6 +71,10 @@ export interface AppShellProps {
   sidebarContent?: ReactNode;
   alertsEnabled?: boolean;
   onOpenAlerts?: () => void;
+  currentUser?: PublicUser | null;
+  onUserUpdated?: (user: PublicUser) => void;
+  isGuestMode?: boolean;
+  onOpenAuthModal?: () => void;
   children: ReactNode;
 }
 
@@ -110,15 +113,34 @@ export function AppShell({
   sidebarContent,
   alertsEnabled,
   onOpenAlerts,
+  currentUser = null,
+  onUserUpdated,
+  isGuestMode = false,
+  onOpenAuthModal,
   children,
 }: AppShellProps) {
+  const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const theme = useSyncExternalStore(
     subscribeTheme,
     getThemeSnapshot,
     getThemeServerSnapshot,
   );
-  const hideEmails = useHideEmails();
+
+  async function handleSignOut() {
+    if (signingOut) {
+      return;
+    }
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   useEffect(() => {
     if (!mobileNavOpen) {
@@ -214,95 +236,72 @@ export function AppShell({
         {sidebarContent}
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-[var(--border-subtle)] p-3">
-        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-tertiary)]">
-          Settings
-        </p>
-
+      <div className="shrink-0 space-y-2 border-t border-[var(--border-subtle)] p-3">
         <button
           type="button"
-          onClick={() => setHideEmailsPreference(!hideEmails)}
-          aria-pressed={hideEmails}
-          aria-label={hideEmails ? "Show account emails" : "Hide all account emails"}
+          onClick={() => {
+            setMobileNavOpen(false);
+            setSettingsOpen(true);
+          }}
+          aria-label="Open settings"
           className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
         >
           <span className="inline-flex items-center gap-2.5">
-            {hideEmails ? (
-              <EyeOff className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4 text-[var(--ink-tertiary)]" aria-hidden="true" />
-            )}
-            <span>Hide emails</span>
+            <Settings className="h-4 w-4 text-[var(--ink-tertiary)]" aria-hidden="true" />
+            <span>Settings</span>
           </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              hideEmails
-                ? "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
-                : "bg-[var(--surface-elevated)] text-[var(--ink-tertiary)]"
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                hideEmails ? "bg-[var(--accent-text)]" : "bg-[var(--ink-tertiary)]"
-              }`}
-            />
-            {hideEmails ? "On" : "Off"}
-          </span>
+          {currentUser ? (
+            <span className="rounded-md bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-tertiary)]">
+              {currentUser.hasGeminiKey ? "Gemini" : currentUser.isOwner ? "Owner" : "OCR"}
+            </span>
+          ) : null}
         </button>
 
-        {onOpenAlerts ? (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileNavOpen(false);
-              onOpenAlerts();
-            }}
-            aria-label="Configure reset alerts and webhooks"
-            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              {alertsEnabled ? (
-                <BellRing className="h-4 w-4 text-[var(--status-available)]" aria-hidden="true" />
-              ) : (
-                <Bell className="h-4 w-4 text-[var(--ink-tertiary)]" aria-hidden="true" />
-              )}
-              <span>Reset Alerts</span>
+        {isGuestMode && !currentUser ? (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--ink-primary)]">
+                Guest mode
+              </span>
+              <span className="rounded-md bg-[var(--surface-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-tertiary)]">
+                Local
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+              Sign in or create an account to save &amp; sync your setup.
+            </p>
+            {onOpenAuthModal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  onOpenAuthModal();
+                }}
+                className="mt-2.5 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign in to save</span>
+              </button>
+            ) : null}
+          </div>
+        ) : currentUser ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg px-3 pt-1 text-xs text-[var(--ink-tertiary)]">
+            <span className="truncate font-mono text-[11px]" title={currentUser.email}>
+              {currentUser.name || currentUser.email}
             </span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                alertsEnabled
-                  ? "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
-                  : "bg-[var(--surface-elevated)] text-[var(--ink-tertiary)]"
-              }`}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  alertsEnabled ? "bg-[var(--status-available)]" : "bg-[var(--ink-tertiary)]"
-                }`}
-              />
-              {alertsEnabled ? "On" : "Off"}
-            </span>
-          </button>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </div>
         ) : null}
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-elevated)]/70 hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
-        >
-          <span className="inline-flex items-center gap-2.5">
-            {theme === "dark" ? (
-              <Moon className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
-            ) : (
-              <Sun className="h-4 w-4 text-[var(--status-low)]" aria-hidden="true" />
-            )}
-            <span>Appearance</span>
-          </span>
-          <span className="rounded-md bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium capitalize text-[var(--ink-secondary)]">
-            {theme}
-          </span>
-        </button>
       </div>
     </div>
   );
@@ -363,6 +362,19 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>
+
+      <SettingsModal
+        open={settingsOpen}
+        user={currentUser}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        alertsEnabled={alertsEnabled}
+        onOpenAlerts={onOpenAlerts}
+        onClose={() => setSettingsOpen(false)}
+        onUserUpdated={(updated) => {
+          onUserUpdated?.(updated);
+        }}
+      />
     </div>
   );
 }

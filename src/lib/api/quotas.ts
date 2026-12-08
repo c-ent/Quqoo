@@ -3,6 +3,7 @@ import { z } from "zod";
 import { QUOTA_ACTIONS, applyQuotaAction } from "@/domain/actions";
 import { QUOTA_TYPES, parseTimestamp } from "@/domain/quota";
 import type { RepositoryResolver } from "./accounts";
+import { requireSessionUser, type AuthContextOptions } from "./auth";
 import {
   databaseNotConfiguredResponse,
   formatZodIssues,
@@ -92,7 +93,7 @@ export const confirmQuotaBodySchema = z.object({
   now: optionalIsoTimestampSchema,
 });
 
-export interface QuotasHandlersOptions {
+export interface QuotasHandlersOptions extends AuthContextOptions {
   now?: () => Date;
 }
 
@@ -109,14 +110,15 @@ export function createQuotasHandlers(
     repo: NonNullable<Awaited<ReturnType<RepositoryResolver>>>,
     quotaId: string,
     accountId: string | null | undefined,
+    userId: string,
   ) {
-    const existingQuota = await repo.getQuotaById(quotaId);
+    const existingQuota = await repo.getQuotaById(quotaId, userId);
     if (!existingQuota) {
       return { ok: false as const, response: jsonError(404, "Quota meter not found.") };
     }
 
     if (accountId && !existingQuota.account_ids.includes(accountId)) {
-      const existingAccount = await repo.getAccountById(accountId);
+      const existingAccount = await repo.getAccountById(accountId, userId);
       if (!existingAccount) {
         return { ok: false as const, response: jsonError(404, "Account not found.") };
       }
@@ -130,14 +132,19 @@ export function createQuotasHandlers(
   }
 
   return {
-    async listQuotas(): Promise<NextResponse> {
+    async listQuotas(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       try {
         const repo = await resolveRepo();
         if (!repo) {
           return databaseNotConfiguredResponse();
         }
 
-        const quotas = await repo.listQuotas();
+        const quotas = await repo.listQuotas(auth.user.id);
         return NextResponse.json({ quotas }, { status: 200 });
       } catch (error) {
         return handleApiError(error);
@@ -145,6 +152,11 @@ export function createQuotasHandlers(
     },
 
     async createQuota(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const bodyResult = await parseJsonBody(request);
       if (!bodyResult.ok) {
         return bodyResult.response;
@@ -165,24 +177,27 @@ export function createQuotasHandlers(
 
         const uniqueAccountIds = Array.from(new Set(parsed.data.account_ids ?? []));
         for (const accountId of uniqueAccountIds) {
-          const existingAccount = await repo.getAccountById(accountId);
+          const existingAccount = await repo.getAccountById(accountId, auth.user.id);
           if (!existingAccount) {
             return jsonError(404, `Account "${accountId}" was not found.`);
           }
         }
 
-        const quota = await repo.createQuota({
-          name: parsed.data.name,
-          type: parsed.data.type,
-          window_minutes:
-            parsed.data.type === "rolling"
-              ? parsed.data.window_minutes
-              : parsed.data.window_minutes ?? null,
-          remaining_value: parsed.data.remaining_value,
-          max_value: parsed.data.max_value,
-          resets_at: parsed.data.resets_at,
-          account_ids: uniqueAccountIds,
-        });
+        const quota = await repo.createQuota(
+          {
+            name: parsed.data.name,
+            type: parsed.data.type,
+            window_minutes:
+              parsed.data.type === "rolling"
+                ? parsed.data.window_minutes
+                : parsed.data.window_minutes ?? null,
+            remaining_value: parsed.data.remaining_value,
+            max_value: parsed.data.max_value,
+            resets_at: parsed.data.resets_at,
+            account_ids: uniqueAccountIds,
+          },
+          auth.user.id,
+        );
 
         return NextResponse.json({ quota }, { status: 201 });
       } catch (error) {
@@ -190,7 +205,12 @@ export function createQuotasHandlers(
       }
     },
 
-    async getQuota(id: string): Promise<NextResponse> {
+    async getQuota(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Quota id is required.");
@@ -202,7 +222,7 @@ export function createQuotasHandlers(
           return databaseNotConfiguredResponse();
         }
 
-        const quota = await repo.getQuotaById(trimmedId);
+        const quota = await repo.getQuotaById(trimmedId, auth.user.id);
         if (!quota) {
           return jsonError(404, "Quota meter not found.");
         }
@@ -214,6 +234,11 @@ export function createQuotasHandlers(
     },
 
     async updateQuota(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Quota id is required.");
@@ -237,22 +262,31 @@ export function createQuotasHandlers(
           return databaseNotConfiguredResponse();
         }
 
-        const updated = await repo.updateQuota(trimmedId, {
-          ...parsed.data,
-          ...(parsed.data.resets_at !== undefined ? { notified_at: null } : {}),
-        });
+        const updated = await repo.updateQuota(
+          trimmedId,
+          {
+            ...parsed.data,
+            ...(parsed.data.resets_at !== undefined ? { notified_at: null } : {}),
+          },
+          auth.user.id,
+        );
         if (!updated) {
           return jsonError(404, "Quota meter not found.");
         }
 
-        const quota = await repo.getQuotaById(trimmedId);
+        const quota = await repo.getQuotaById(trimmedId, auth.user.id);
         return NextResponse.json({ quota }, { status: 200 });
       } catch (error) {
         return handleApiError(error);
       }
     },
 
-    async deleteQuota(id: string): Promise<NextResponse> {
+    async deleteQuota(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Quota id is required.");
@@ -264,7 +298,7 @@ export function createQuotasHandlers(
           return databaseNotConfiguredResponse();
         }
 
-        const deleted = await repo.deleteQuota(trimmedId);
+        const deleted = await repo.deleteQuota(trimmedId, auth.user.id);
         if (!deleted) {
           return jsonError(404, "Quota meter not found.");
         }
@@ -276,6 +310,11 @@ export function createQuotasHandlers(
     },
 
     async linkAccount(request: Request, quotaId: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedQuotaId = quotaId.trim();
       if (!trimmedQuotaId) {
         return jsonError(400, "Quota id is required.");
@@ -300,8 +339,8 @@ export function createQuotasHandlers(
         }
 
         const [existingQuota, existingAccount] = await Promise.all([
-          repo.getQuotaById(trimmedQuotaId),
-          repo.getAccountById(parsed.data.account_id),
+          repo.getQuotaById(trimmedQuotaId, auth.user.id),
+          repo.getAccountById(parsed.data.account_id, auth.user.id),
         ]);
 
         if (!existingQuota) {
@@ -312,7 +351,7 @@ export function createQuotasHandlers(
         }
 
         const linkResult = await repo.linkAccountToQuota(parsed.data.account_id, trimmedQuotaId);
-        const quota = await repo.getQuotaById(trimmedQuotaId);
+        const quota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
 
         return NextResponse.json(
           {
@@ -328,6 +367,11 @@ export function createQuotasHandlers(
     },
 
     async unlinkAccount(request: Request, quotaId: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedQuotaId = quotaId.trim();
       if (!trimmedQuotaId) {
         return jsonError(400, "Quota id is required.");
@@ -360,7 +404,7 @@ export function createQuotasHandlers(
           return databaseNotConfiguredResponse();
         }
 
-        const existingQuota = await repo.getQuotaById(trimmedQuotaId);
+        const existingQuota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
         if (!existingQuota) {
           return jsonError(404, "Quota meter not found.");
         }
@@ -373,7 +417,7 @@ export function createQuotasHandlers(
           return jsonError(404, "Account is not linked to this quota meter.");
         }
 
-        const quota = await repo.getQuotaById(trimmedQuotaId);
+        const quota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
         return NextResponse.json(
           {
             unlinked: true,
@@ -387,6 +431,11 @@ export function createQuotasHandlers(
     },
 
     async applyAction(request: Request, quotaId: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedQuotaId = quotaId.trim();
       if (!trimmedQuotaId) {
         return jsonError(400, "Quota id is required.");
@@ -414,6 +463,7 @@ export function createQuotasHandlers(
           repo,
           trimmedQuotaId,
           parsed.data.account_id,
+          auth.user.id,
         );
         if (!targetResult.ok) {
           return targetResult.response;
@@ -442,20 +492,23 @@ export function createQuotasHandlers(
         }
 
         if (transition.update.shouldLogSnapshot) {
-          const updated = await repo.recordQuotaUpdateWithSnapshot({
-            quota_id: trimmedQuotaId,
-            account_id: parsed.data.account_id ?? null,
-            source: transition.update.snapshotSource ?? "manual",
-            remaining_value: transition.update.remaining_value,
-            resets_at: transition.update.resets_at,
-            clear_notified_at: transition.update.clear_notified_at,
-            logged_at: actionNow.toISOString(),
-          });
+          const updated = await repo.recordQuotaUpdateWithSnapshot(
+            {
+              quota_id: trimmedQuotaId,
+              account_id: parsed.data.account_id ?? null,
+              source: transition.update.snapshotSource ?? "manual",
+              remaining_value: transition.update.remaining_value,
+              resets_at: transition.update.resets_at,
+              clear_notified_at: transition.update.clear_notified_at,
+              logged_at: actionNow.toISOString(),
+            },
+            auth.user.id,
+          );
           if (!updated) {
             return jsonError(404, "Quota meter not found.");
           }
 
-          const quota = await repo.getQuotaById(trimmedQuotaId);
+          const quota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
           return NextResponse.json(
             {
               quota,
@@ -465,17 +518,21 @@ export function createQuotasHandlers(
           );
         }
 
-        const updated = await repo.updateQuota(trimmedQuotaId, {
-          remaining_value: transition.update.remaining_value,
-          resets_at: transition.update.resets_at,
-          notified_at: null,
-          updated_at: actionNow.toISOString(),
-        });
+        const updated = await repo.updateQuota(
+          trimmedQuotaId,
+          {
+            remaining_value: transition.update.remaining_value,
+            resets_at: transition.update.resets_at,
+            notified_at: null,
+            updated_at: actionNow.toISOString(),
+          },
+          auth.user.id,
+        );
         if (!updated) {
           return jsonError(404, "Quota meter not found.");
         }
 
-        const quota = await repo.getQuotaById(trimmedQuotaId);
+        const quota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
         return NextResponse.json(
           {
             quota,
@@ -489,6 +546,11 @@ export function createQuotasHandlers(
     },
 
     async confirmParsedQuota(request: Request, quotaId: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedQuotaId = quotaId.trim();
       if (!trimmedQuotaId) {
         return jsonError(400, "Quota id is required.");
@@ -516,28 +578,32 @@ export function createQuotasHandlers(
           repo,
           trimmedQuotaId,
           parsed.data.account_id,
+          auth.user.id,
         );
         if (!targetResult.ok) {
           return targetResult.response;
         }
 
         const confirmedAt = parsed.data.now ? parseTimestamp(parsed.data.now)! : getNow();
-        const updated = await repo.recordQuotaUpdateWithSnapshot({
-          quota_id: trimmedQuotaId,
-          account_id: parsed.data.account_id ?? null,
-          source: "screenshot",
-          remaining_value: parsed.data.remaining_value,
-          max_value: parsed.data.max_value,
-          resets_at: parsed.data.resets_at,
-          clear_notified_at: true,
-          raw_parsed_json: parsed.data.raw_parsed_json ?? null,
-          logged_at: confirmedAt.toISOString(),
-        });
+        const updated = await repo.recordQuotaUpdateWithSnapshot(
+          {
+            quota_id: trimmedQuotaId,
+            account_id: parsed.data.account_id ?? null,
+            source: "screenshot",
+            remaining_value: parsed.data.remaining_value,
+            max_value: parsed.data.max_value,
+            resets_at: parsed.data.resets_at,
+            clear_notified_at: true,
+            raw_parsed_json: parsed.data.raw_parsed_json ?? null,
+            logged_at: confirmedAt.toISOString(),
+          },
+          auth.user.id,
+        );
         if (!updated) {
           return jsonError(404, "Quota meter not found.");
         }
 
-        const quota = await repo.getQuotaById(trimmedQuotaId);
+        const quota = await repo.getQuotaById(trimmedQuotaId, auth.user.id);
         return NextResponse.json(
           {
             quota,

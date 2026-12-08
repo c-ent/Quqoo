@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
 import type { AccountRecord, QuotaWithAccountIds } from "@/data/repository";
 import {
   PROVIDER_PRESETS,
@@ -66,7 +66,9 @@ export function AccountForm({
   const [profileHint, setProfileHint] = useState<string>(initialAccount?.profile_hint ?? "");
   const [notes, setNotes] = useState<string>(initialAccount?.notes ?? "");
   const [selectedPoolIds, setSelectedPoolIds] = useState<string[]>([]);
-  const [starterChoice, setStarterChoice] = useState<StarterTrackerChoice>("auto");
+  const [showExistingPools, setShowExistingPools] = useState<boolean>(false);
+  const [starterChoice, setStarterChoice] = useState<StarterTrackerChoice>("none");
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const isCustomProvider = selectedPreset === CUSTOM_PROVIDER_KEY;
@@ -106,18 +108,57 @@ export function AccountForm({
     return recommendedStarter;
   };
 
+  const handleNextStep = () => {
+    setValidationError(null);
+    if (step === 1) {
+      if (!resolvedProvider) {
+        setValidationError("Please choose a provider preset or enter a custom provider name.");
+        return;
+      }
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      if (!label.trim()) {
+        setValidationError("Name or email is required.");
+        return;
+      }
+      setStep(3);
+    }
+  };
+
+  const handlePrevStep = () => {
+    setValidationError(null);
+    if (step === 2) {
+      setStep(1);
+    } else if (step === 3) {
+      setStep(2);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (mode === "create" && step < 3) {
+      handleNextStep();
+      return;
+    }
+
     setValidationError(null);
 
     if (!resolvedProvider) {
       setValidationError("Please choose a provider preset or enter a custom provider name.");
+      if (mode === "create") {
+        setStep(1);
+      }
       return;
     }
 
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
       setValidationError("Name or email is required.");
+      if (mode === "create") {
+        setStep(2);
+      }
       return;
     }
 
@@ -146,6 +187,57 @@ export function AccountForm({
       noValidate
     >
       <div className={`${MODAL_BODY_CLASSES} space-y-5`}>
+        {mode === "create" ? (
+          <div
+            aria-label="Account setup steps"
+            className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5"
+          >
+            {(
+              [
+                { id: 1 as const, label: "Provider" },
+                { id: 2 as const, label: "Details" },
+                { id: 3 as const, label: "Starting limit" },
+              ]
+            ).map((item) => {
+              const isCurrent = step === item.id;
+              const isDone = step > item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={busy || item.id > step}
+                  onClick={() => {
+                    if (item.id < step) {
+                      setValidationError(null);
+                      setStep(item.id);
+                    }
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                    isCurrent
+                      ? "bg-[var(--surface-card)] text-[var(--ink-primary)] shadow-sm"
+                      : isDone
+                        ? "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        : "cursor-default text-[var(--ink-tertiary)]"
+                  }`}
+                >
+                  <span
+                    className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] ${
+                      isCurrent
+                        ? "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
+                        : isDone
+                          ? "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
+                          : "bg-[var(--surface-elevated)] text-[var(--ink-tertiary)]"
+                    }`}
+                  >
+                    {isDone ? <Check className="h-2.5 w-2.5" aria-hidden="true" /> : item.id}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {displayError ? (
           <div
             role="alert"
@@ -155,7 +247,8 @@ export function AccountForm({
           </div>
         ) : null}
 
-        <div className="space-y-2">
+        {mode === "edit" || step === 1 ? (
+          <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">Provider</span>
             <button
@@ -219,9 +312,12 @@ export function AccountForm({
               })}
             </div>
           )}
-        </div>
+          </div>
+        ) : null}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {mode === "edit" || step === 2 ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label
               htmlFor="account-label-input"
@@ -280,9 +376,11 @@ export function AccountForm({
             rows={2}
             className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
           />
-        </div>
+            </div>
+          </div>
+        ) : null}
 
-        {mode === "create" && selectedPoolIds.length === 0 ? (
+        {mode === "create" && step === 3 && selectedPoolIds.length === 0 ? (
           <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
             <span className="block text-xs font-medium text-[var(--ink-secondary)]">
               Starting limit
@@ -350,87 +448,131 @@ export function AccountForm({
           </div>
         ) : null}
 
-        {mode === "create" && availablePools.length > 0 ? (
+        {mode === "create" && step === 3 && availablePools.length > 0 ? (
           <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--ink-secondary)]">
+            <button
+              type="button"
+              onClick={() => setShowExistingPools((prev) => !prev)}
+              aria-expanded={showExistingPools}
+              className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]/60"
+            >
+              <span className="font-medium text-[var(--ink-secondary)]">
                 Share an existing limit{" "}
                 <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
               </span>
-              {selectedPoolIds.length > 0 ? (
-                <span className="font-mono text-[11px] tabular-nums text-[var(--accent-text)]">
-                  {selectedPoolIds.length} linked
-                </span>
-              ) : null}
-            </div>
-            <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
-              {availablePools.map((pool) => {
-                const checked = selectedPoolIds.includes(pool.id);
-                const linkedLabels = pool.account_ids
-                  .map((id) => accountLabelById?.get(id))
-                  .filter((name): name is string => Boolean(name));
+              <span className="flex items-center gap-2">
+                {selectedPoolIds.length > 0 ? (
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--accent-text)]">
+                    {selectedPoolIds.length} linked
+                  </span>
+                ) : null}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[var(--ink-tertiary)] transition-transform ${
+                    showExistingPools ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+            {showExistingPools ? (
+              <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
+                {availablePools.map((pool) => {
+                  const checked = selectedPoolIds.includes(pool.id);
+                  const linkedLabels = pool.account_ids
+                    .map((id) => accountLabelById?.get(id))
+                    .filter((name): name is string => Boolean(name));
 
-                return (
-                  <label
-                    key={pool.id}
-                    className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
-                      checked
-                        ? "bg-[var(--surface-elevated)]"
-                        : "hover:bg-[var(--surface-elevated)]/50"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy}
-                        onChange={() => togglePoolId(pool.id)}
-                        className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium text-[var(--ink-primary)]">
-                          {pool.name}
-                        </span>
-                        {linkedLabels.length > 0 ? (
-                          <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
-                            {linkedLabels.join(", ")}
+                  return (
+                    <label
+                      key={pool.id}
+                      className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
+                        checked
+                          ? "bg-[var(--surface-elevated)]"
+                          : "hover:bg-[var(--surface-elevated)]/50"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={busy}
+                          onChange={() => togglePoolId(pool.id)}
+                          className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-[var(--ink-primary)]">
+                            {pool.name}
                           </span>
-                        ) : null}
+                          {linkedLabels.length > 0 ? (
+                            <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
+                              {linkedLabels.join(", ")}
+                            </span>
+                          ) : null}
+                        </span>
                       </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
-                      {pool.remaining_value}/{pool.max_value}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                        {pool.remaining_value}/{pool.max_value}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
 
       <div className={MODAL_FOOTER_CLASSES}>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
-        >
-          {busy
-            ? mode === "create"
-              ? "Saving..."
-              : "Updating..."
-            : mode === "create"
-              ? "Create account"
-              : "Save changes"}
-        </button>
+        {mode === "create" && step > 1 ? (
+          <button
+            type="button"
+            onClick={handlePrevStep}
+            disabled={busy}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Prev
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        )}
+        {mode === "create" && step < 3 ? (
+          <button
+            key="next-step-btn"
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              handleNextStep();
+            }}
+            disabled={busy}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+          >
+            Next
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            key="submit-account-btn"
+            type="submit"
+            disabled={busy}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+          >
+            {busy
+              ? mode === "create"
+                ? "Saving..."
+                : "Updating..."
+              : mode === "create"
+                ? "Create account"
+                : "Save changes"}
+          </button>
+        )}
       </div>
     </form>
   );

@@ -24,7 +24,11 @@ import {
   type ProjectedQuota,
   type QuotaStatus,
 } from "@/domain/quota";
-import { resolveAccountDisplay } from "@/domain/privacy";
+import {
+  EMAIL_BLUR_CLASSES,
+  resolveAccountDisplay,
+  shouldBlurEmailText,
+} from "@/domain/privacy";
 import { useHideEmails } from "@/lib/privacy-client";
 import { CapacityGauge } from "./CapacityGauge";
 import { ProviderIcon } from "./ProviderIcon";
@@ -52,7 +56,7 @@ export interface AccountCardProps {
 }
 
 export const FLEET_MATRIX_GRID_CLASSES =
-  "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.35fr)_minmax(136px,1fr)_minmax(116px,0.85fr)_152px]";
+  "md:grid-cols-[minmax(0,1.65fr)_minmax(0,1.25fr)_minmax(136px,1fr)_minmax(116px,0.85fr)_152px]";
 
 interface MenuAnchorState {
   scope: "account" | "quota";
@@ -122,7 +126,11 @@ export function AccountCard({
   const hideEmails = useHideEmails();
   const display = resolveAccountDisplay(account, hideEmails);
   const summaryMeter = pickSummaryMeterForAccount(projectedMeters);
-  const trimmedHint = display.secondary ?? "";
+  const trimmedHint = account.profile_hint?.trim() ?? "";
+  const trimmedNotes = account.notes?.trim() ?? "";
+  const blurPrimary = shouldBlurEmailText(account.label, hideEmails);
+  const blurHint = shouldBlurEmailText(trimmedHint, hideEmails);
+  const blurNotes = shouldBlurEmailText(trimmedNotes, hideEmails);
 
   useEffect(() => {
     if (!menuAnchor) {
@@ -233,8 +241,8 @@ export function AccountCard({
     }
 
     return (
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <button
             type="button"
             onClick={(event) => openMenu(event, "account", null)}
@@ -243,22 +251,26 @@ export function AccountCard({
             aria-expanded={menuAnchor !== null && menuAnchor.scope === "account"}
             aria-label={`Account actions for ${display.inlineLabel}`}
             title={`Account actions for ${display.inlineLabel}`}
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+            className="inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-[var(--ink-tertiary)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
           >
-            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+            <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <span
             aria-hidden="true"
-            className="mt-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
           >
-            <ProviderIcon provider={account.provider} className="h-4 w-4" />
+            <ProviderIcon provider={account.provider} className="h-3.5 w-3.5" />
           </span>
 
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
-                {display.primary}
+              <span
+                className={`truncate text-sm font-semibold text-[var(--ink-primary)] ${
+                  blurPrimary ? EMAIL_BLUR_CLASSES : ""
+                }`}
+              >
+                {account.label}
               </span>
               {isPasteTarget ? (
                 <span
@@ -275,20 +287,25 @@ export function AccountCard({
 
             {trimmedHint ? (
               <div
-                className="truncate text-xs text-[var(--ink-secondary)]"
-                title={trimmedHint}
+                className={`truncate text-xs text-[var(--ink-secondary)] ${
+                  blurHint ? EMAIL_BLUR_CLASSES : ""
+                }`}
+                title={blurHint ? undefined : trimmedHint}
               >
                 {trimmedHint}
               </div>
             ) : null}
 
-            {!hideProvider || display.notes ? (
+            {!hideProvider || trimmedNotes ? (
               <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--ink-tertiary)]">
                 {!hideProvider ? <span className="truncate">{account.provider}</span> : null}
-                {!hideProvider && display.notes ? <span aria-hidden="true">·</span> : null}
-                {display.notes ? (
-                  <span className="truncate" title={display.notes}>
-                    {display.notes}
+                {!hideProvider && trimmedNotes ? <span aria-hidden="true">·</span> : null}
+                {trimmedNotes ? (
+                  <span
+                    className={`truncate ${blurNotes ? EMAIL_BLUR_CLASSES : ""}`}
+                    title={blurNotes ? undefined : trimmedNotes}
+                  >
+                    {trimmedNotes}
                   </span>
                 ) : null}
               </div>
@@ -323,7 +340,10 @@ export function AccountCard({
       aria-label={`${account.provider} ${display.inlineLabel}${isPasteTarget ? " (active Ctrl+V paste target)" : ""}`}
       onClick={handleRowClick}
       onFocus={(event) => {
-        if (event.target === event.currentTarget) {
+        if (
+          event.target === event.currentTarget &&
+          event.currentTarget.matches(":focus-visible")
+        ) {
           onSelectPasteTarget(account.id);
         }
       }}
@@ -378,8 +398,12 @@ export function AccountCard({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
-                        {display.primary}
+                      <span
+                        className={`truncate text-sm font-semibold text-[var(--ink-primary)] ${
+                          blurPrimary ? EMAIL_BLUR_CLASSES : ""
+                        }`}
+                      >
+                        {account.label}
                       </span>
                       {isPasteTarget ? (
                         <Crosshair
@@ -395,8 +419,10 @@ export function AccountCard({
                     </div>
                     {trimmedHint ? (
                       <div
-                        className="truncate text-xs text-[var(--ink-secondary)]"
-                        title={trimmedHint}
+                        className={`truncate text-xs text-[var(--ink-secondary)] ${
+                          blurHint ? EMAIL_BLUR_CLASSES : ""
+                        }`}
+                        title={blurHint ? undefined : trimmedHint}
                       >
                         {trimmedHint}
                       </div>

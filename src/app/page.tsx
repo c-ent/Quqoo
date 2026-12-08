@@ -1,4 +1,5 @@
 import { AccountsWorkspace } from "@/components/AccountsWorkspace";
+import { GuestWorkspaceEntry } from "@/components/GuestEntry";
 import { getPool, isDatabaseConfigured } from "@/data/db";
 import {
   getRepository,
@@ -6,6 +7,7 @@ import {
   type QuotaWithAccountIds,
 } from "@/data/repository";
 import { ensureSchemaOnce } from "@/data/schema";
+import { getCurrentUserFromCookies, toPublicUser, type PublicUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,15 +18,21 @@ export default async function HomePage() {
   let initialAccounts: AccountWithQuotas[] = [];
   let initialQuotas: QuotaWithAccountIds[] = [];
   let initialError: string | null = null;
+  let publicUser: PublicUser | null = null;
 
   if (dbConfigured) {
     try {
       const pool = getPool();
       await ensureSchemaOnce(pool);
+      const authUser = await getCurrentUserFromCookies();
+      if (!authUser) {
+        return <GuestWorkspaceEntry dbConfigured={dbConfigured} initialNowIso={nowIso} />;
+      }
+      publicUser = toPublicUser(authUser);
       const repo = getRepository();
       const [accounts, quotas] = await Promise.all([
-        repo.listAccountsWithQuotas(),
-        repo.listQuotas(),
+        repo.listAccountsWithQuotas(authUser.id),
+        repo.listQuotas(authUser.id),
       ]);
       initialAccounts = accounts;
       initialQuotas = quotas;
@@ -42,6 +50,7 @@ export default async function HomePage() {
       dbConfigured={dbConfigured}
       initialError={initialError}
       initialNowIso={nowIso}
+      initialUser={publicUser}
     />
   );
 }

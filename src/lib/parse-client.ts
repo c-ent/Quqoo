@@ -1,6 +1,11 @@
 import type { QuotaWithAccountIds, SnapshotRecord } from "@/data/repository";
-import { inferWindowMinutesForMeter, type ParsedQuotaResult } from "@/domain/parse";
+import {
+  inferWindowMinutesForMeter,
+  parseIsoTimestampWithOffset,
+  type ParsedQuotaResult,
+} from "@/domain/parse";
 import type { ValidatedMeterPlanItem } from "@/domain/parse-confirm";
+import { extractQuotaFromText } from "@/domain/text-extractor";
 import { readApiError } from "./api-error";
 import {
   filenameExtensionForMimeType,
@@ -18,6 +23,7 @@ export interface SubmitTextForParseInput {
   text: string;
   capturedAt: string;
   accountContext?: ParseClientAccountContext;
+  guestMode?: boolean;
   fetchFn?: typeof fetch;
 }
 
@@ -26,6 +32,8 @@ export interface SubmitScreenshotForParseInput {
   mimeType: UploadImageMimeType;
   capturedAt: string;
   accountContext?: ParseClientAccountContext;
+  preferLocalOcr?: boolean;
+  guestMode?: boolean;
   onOcrFallback?: () => void;
   ocrBackupFn?: (image: Blob) => Promise<string>;
   fetchFn?: typeof fetch;
@@ -114,6 +122,21 @@ async function parseErrorResponse(
 export async function submitTextForParse(
   input: SubmitTextForParseInput,
 ): Promise<ParseClientResult> {
+  if (input.guestMode) {
+    const capturedAtDate = parseIsoTimestampWithOffset(input.capturedAt) ?? new Date();
+    const parsed = extractQuotaFromText(input.text, {
+      capturedAt: capturedAtDate,
+      capturedAtIso: capturedAtDate.toISOString(),
+      providerHint: input.accountContext?.providerHint ?? null,
+      accountLabel: input.accountContext?.accountLabel ?? null,
+    });
+    return {
+      ok: true,
+      parsed,
+      extractedText: input.text,
+    };
+  }
+
   const fetchImpl = input.fetchFn ?? fetch;
 
   const response = await fetchImpl("/api/parse", {
@@ -163,37 +186,47 @@ export async function submitScreenshotForParse(
   input: SubmitScreenshotForParseInput,
 ): Promise<ParseClientResult> {
   const fetchImpl = input.fetchFn ?? fetch;
-  const formData = buildParseFormData(input);
 
   let primaryError: Extract<ParseClientResult, { ok: false }> | null = null;
 
-  try {
-    const response = await fetchImpl("/api/parse", {
-      method: "POST",
-      body: formData,
-    });
+  if (!input.preferLocalOcr && !input.guestMode) {
+    const formData = buildParseFormData(input);
+    try {
+      const response = await fetchImpl("/api/parse", {
+        method: "POST",
+        body: formData,
+      });
 
-    if (response.ok) {
-      const payload = (await response.json()) as ParsedQuotaResult;
-      return {
-        ok: true,
-        parsed: payload,
+      if (response.ok) {
+        const payload = (await response.json()) as ParsedQuotaResult;
+        return {
+          ok: true,
+          parsed: payload,
+        };
+      }
+
+      primaryError = await parseErrorResponse(
+        response,
+        `Screenshot parse failed with status ${response.status}.`,
+      );
+    } catch (error) {
+      primaryError = {
+        ok: false,
+        status: 503,
+        code: "GEMINI_UNAVAILABLE",
+        error:
+          error instanceof Error && error.message.trim().length > 0
+            ? error.message
+            : "Unable to reach screenshot parser.",
+        fallbackToManual: true,
       };
     }
-
-    primaryError = await parseErrorResponse(
-      response,
-      `Screenshot parse failed with status ${response.status}.`,
-    );
-  } catch (error) {
+  } else {
     primaryError = {
       ok: false,
-      status: 503,
-      code: "GEMINI_UNAVAILABLE",
-      error:
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message
-          : "Unable to reach screenshot parser.",
+      status: 403,
+      code: "GEMINI_KEY_REQUIRED",
+      error: "No personal Gemini API key configured. Using local OCR instead.",
       fallbackToManual: true,
     };
   }
@@ -217,6 +250,7 @@ export async function submitScreenshotForParse(
       text: ocrText,
       capturedAt: input.capturedAt,
       accountContext: input.accountContext,
+      guestMode: input.guestMode,
       fetchFn: fetchImpl,
     });
 

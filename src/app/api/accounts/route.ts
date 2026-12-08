@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 
 const handlers = createAccountsHandlers(resolveConfiguredRepository);
 
-export async function GET() {
-  return handlers.listAccounts();
+export async function GET(request: Request) {
+  return handlers.listAccounts(request);
 }
 
 export async function POST(request: Request) {

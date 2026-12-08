@@ -3,12 +3,33 @@
 import type { DbPoolLike, QueryExecutor } from "./db";
 
 export const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY DEFAULT concat(
+      to_char(now() AT TIME ZONE 'utc', 'YYYYMMDDHH24MISSMS'),
+      '-',
+      gen_random_uuid()::text
+    ),
+    email TEXT NOT NULL UNIQUE,
+    name TEXT,
+    password_hash TEXT NOT NULL,
+    gemini_api_key_enc TEXT,
+    api_token TEXT NOT NULL UNIQUE,
+    is_owner BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
   `CREATE TABLE IF NOT EXISTS accounts (
     id TEXT PRIMARY KEY DEFAULT concat(
       to_char(now() AT TIME ZONE 'utc', 'YYYYMMDDHH24MISSMS'),
       '-',
       gen_random_uuid()::text
     ),
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     provider TEXT NOT NULL,
     label TEXT NOT NULL,
     profile_hint TEXT,
@@ -21,6 +42,7 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
       '-',
       gen_random_uuid()::text
     ),
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     type TEXT NOT NULL CHECK (type IN ('rolling', 'weekly', 'credits')),
     window_minutes INTEGER CHECK (window_minutes IS NULL OR window_minutes > 0),
@@ -41,6 +63,7 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
       '-',
       gen_random_uuid()::text
     ),
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
     quota_id TEXT NOT NULL REFERENCES quotas(id) ON DELETE CASCADE,
     account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
     source TEXT NOT NULL CHECK (source IN ('screenshot', 'manual', 'webhook')),
@@ -49,6 +72,21 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     raw_parsed_json JSONB,
     logged_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE`,
+  `ALTER TABLE quotas ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE`,
+  `ALTER TABLE snapshots ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE`,
+  `CREATE INDEX IF NOT EXISTS users_email_lower_idx
+    ON users (lower(email))`,
+  `CREATE INDEX IF NOT EXISTS sessions_user_id_idx
+    ON sessions (user_id)`,
+  `CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
+    ON sessions (expires_at)`,
+  `CREATE INDEX IF NOT EXISTS accounts_user_id_idx
+    ON accounts (user_id)`,
+  `CREATE INDEX IF NOT EXISTS quotas_user_id_idx
+    ON quotas (user_id)`,
+  `CREATE INDEX IF NOT EXISTS snapshots_user_id_idx
+    ON snapshots (user_id)`,
   `CREATE INDEX IF NOT EXISTS accounts_provider_label_idx
     ON accounts (provider, label)`,
   `CREATE INDEX IF NOT EXISTS accounts_label_lower_idx

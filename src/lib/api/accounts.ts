@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { QuqooRepository } from "@/data/repository";
+import { requireSessionUser, type AuthContextOptions } from "./auth";
 import {
   databaseNotConfiguredResponse,
   formatZodIssues,
@@ -75,16 +76,24 @@ export type RepositoryResolver = () => Promise<QuqooRepository | null>;
 /**
  * Builds testable Account CRUD handlers backed by the provided repository resolver.
  */
-export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
+export function createAccountsHandlers(
+  resolveRepo: RepositoryResolver,
+  authOptions?: AuthContextOptions,
+) {
   return {
-    async listAccounts(): Promise<NextResponse> {
+    async listAccounts(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       try {
         const repo = await resolveRepo();
         if (!repo) {
           return databaseNotConfiguredResponse();
         }
 
-        const accounts = await repo.listAccountsWithQuotas();
+        const accounts = await repo.listAccountsWithQuotas(auth.user.id);
         return NextResponse.json({ accounts }, { status: 200 });
       } catch (error) {
         return handleApiError(error);
@@ -92,6 +101,11 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
     },
 
     async createAccount(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const bodyResult = await parseJsonBody(request);
       if (!bodyResult.ok) {
         return bodyResult.response;
@@ -112,24 +126,27 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
 
         const uniqueQuotaIds = Array.from(new Set(parsed.data.link_quota_ids ?? []));
         for (const quotaId of uniqueQuotaIds) {
-          const existingQuota = await repo.getQuotaById(quotaId);
+          const existingQuota = await repo.getQuotaById(quotaId, auth.user.id);
           if (!existingQuota) {
             return jsonError(404, `Quota meter "${quotaId}" was not found.`);
           }
         }
 
-        const account = await repo.createAccount({
-          provider: parsed.data.provider,
-          label: parsed.data.label,
-          profile_hint: parsed.data.profile_hint,
-          notes: parsed.data.notes,
-        });
+        const account = await repo.createAccount(
+          {
+            provider: parsed.data.provider,
+            label: parsed.data.label,
+            profile_hint: parsed.data.profile_hint,
+            notes: parsed.data.notes,
+          },
+          auth.user.id,
+        );
 
         for (const quotaId of uniqueQuotaIds) {
           await repo.linkAccountToQuota(account.id, quotaId);
         }
 
-        const accountsWithQuotas = await repo.listAccountsWithQuotas();
+        const accountsWithQuotas = await repo.listAccountsWithQuotas(auth.user.id);
         const createdAccount = accountsWithQuotas.find((item) => item.id === account.id) ?? {
           ...account,
           quotas: [],
@@ -141,7 +158,12 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
       }
     },
 
-    async getAccount(id: string): Promise<NextResponse> {
+    async getAccount(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Account id is required.");
@@ -153,7 +175,7 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
           return databaseNotConfiguredResponse();
         }
 
-        const accounts = await repo.listAccountsWithQuotas();
+        const accounts = await repo.listAccountsWithQuotas(auth.user.id);
         const account = accounts.find((item) => item.id === trimmedId);
         if (!account) {
           return jsonError(404, "Account not found.");
@@ -166,6 +188,11 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
     },
 
     async updateAccount(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Account id is required.");
@@ -189,12 +216,12 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
           return databaseNotConfiguredResponse();
         }
 
-        const updated = await repo.updateAccount(trimmedId, parsed.data);
+        const updated = await repo.updateAccount(trimmedId, parsed.data, auth.user.id);
         if (!updated) {
           return jsonError(404, "Account not found.");
         }
 
-        const accounts = await repo.listAccountsWithQuotas();
+        const accounts = await repo.listAccountsWithQuotas(auth.user.id);
         const accountWithQuotas = accounts.find((item) => item.id === updated.id) ?? {
           ...updated,
           quotas: [],
@@ -206,7 +233,12 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
       }
     },
 
-    async deleteAccount(id: string): Promise<NextResponse> {
+    async deleteAccount(request: Request, id: string): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, authOptions);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const trimmedId = id.trim();
       if (!trimmedId) {
         return jsonError(400, "Account id is required.");
@@ -218,7 +250,7 @@ export function createAccountsHandlers(resolveRepo: RepositoryResolver) {
           return databaseNotConfiguredResponse();
         }
 
-        const result = await repo.deleteAccount(trimmedId);
+        const result = await repo.deleteAccount(trimmedId, auth.user.id);
         if (!result.deleted) {
           return jsonError(404, "Account not found.");
         }

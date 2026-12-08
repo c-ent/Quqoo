@@ -15,6 +15,17 @@ export interface ResolvedAccountDisplay {
 }
 
 export const HIDDEN_EMAIL_FALLBACK = "Email hidden";
+export const EMAIL_BLUR_CLASSES = "blur-[5px] select-none transition-[filter]";
+
+/**
+ * Returns true when `hideEmails` is enabled and `value` contains an email address.
+ */
+export function shouldBlurEmailText(
+  value: string | null | undefined,
+  hideEmails: boolean,
+): boolean {
+  return hideEmails && containsEmail(value);
+}
 
 /**
  * Returns true if the given string contains an email address.

@@ -1,3 +1,4 @@
+import { GuestHistoryEntry } from "@/components/GuestEntry";
 import { HistoryView } from "@/components/HistoryView";
 import { getPool, isDatabaseConfigured } from "@/data/db";
 import {
@@ -8,6 +9,7 @@ import {
   type SnapshotSource,
 } from "@/data/repository";
 import { ensureSchemaOnce } from "@/data/schema";
+import { getCurrentUserFromCookies, toPublicUser, type PublicUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -50,18 +52,34 @@ export default async function HistoryPage({ searchParams }: HistoryPageProps) {
   let initialSnapshots: SnapshotHistoryEntry[] = [];
   let initialAccounts: AccountRecord[] = [];
   let initialError: string | null = null;
+  let publicUser: PublicUser | null = null;
 
   if (dbConfigured) {
     try {
       const pool = getPool();
       await ensureSchemaOnce(pool);
+      const authUser = await getCurrentUserFromCookies();
+      if (!authUser) {
+        return (
+          <GuestHistoryEntry
+            dbConfigured={dbConfigured}
+            initialNowIso={nowIso}
+            initialAccountId={initialAccountId}
+            initialSource={initialSource}
+          />
+        );
+      }
+      publicUser = toPublicUser(authUser);
       const repo = getRepository();
       const [accounts, snapshots] = await Promise.all([
-        repo.listAccounts(),
-        repo.listSnapshots({
-          accountId: initialAccountId ?? undefined,
-          source: initialSource ?? undefined,
-        }),
+        repo.listAccounts(authUser.id),
+        repo.listSnapshots(
+          {
+            accountId: initialAccountId ?? undefined,
+            source: initialSource ?? undefined,
+          },
+          authUser.id,
+        ),
       ]);
       initialAccounts = accounts;
       initialSnapshots = snapshots;
@@ -81,6 +99,7 @@ export default async function HistoryPage({ searchParams }: HistoryPageProps) {
       initialSource={initialSource}
       initialError={initialError}
       initialNowIso={nowIso}
+      initialUser={publicUser}
     />
   );
 }

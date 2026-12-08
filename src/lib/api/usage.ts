@@ -184,7 +184,18 @@ export function createUsageHandlers(
       const configuredToken = getApiToken()?.trim();
       const providedToken = extractBearerToken(request.headers.get("authorization"));
 
-      if (!configuredToken || !providedToken || !tokensMatch(configuredToken, providedToken)) {
+      if (!providedToken) {
+        return jsonError(401, "Unauthorized: missing or invalid bearer token.", {
+          code: "UNAUTHORIZED",
+        });
+      }
+
+      const isUserScopedToken = providedToken.startsWith("quqoo_");
+      const matchesLegacyToken = Boolean(
+        configuredToken && tokensMatch(configuredToken, providedToken),
+      );
+
+      if (!isUserScopedToken && !matchesLegacyToken) {
         return jsonError(401, "Unauthorized: missing or invalid bearer token.", {
           code: "UNAUTHORIZED",
         });
@@ -209,7 +220,20 @@ export function createUsageHandlers(
           return databaseNotConfiguredResponse();
         }
 
-        const accounts = await repo.listAccountsWithQuotas();
+        let targetUserId: string | undefined;
+        if (isUserScopedToken) {
+          const tokenUser = await repo.getUserByApiToken(providedToken);
+          if (!tokenUser && !matchesLegacyToken) {
+            return jsonError(401, "Unauthorized: missing or invalid bearer token.", {
+              code: "UNAUTHORIZED",
+            });
+          }
+          targetUserId = tokenUser?.id;
+        } else {
+          const ownerUser = await repo.getOwnerUser();
+          targetUserId = ownerUser?.id;
+        }
+        const accounts = await repo.listAccountsWithQuotas(targetUserId);
         const match = resolveAccountAndMeter(accounts, parsed.data);
         if (!match.ok) {
           return match.response;
@@ -230,17 +254,20 @@ export function createUsageHandlers(
             parsed.data.resets_at !== undefined ? parsed.data.resets_at : meter.resets_at,
         };
 
-        const updated = await repo.recordQuotaUpdateWithSnapshot({
-          quota_id: meter.id,
-          account_id: account.id,
-          source: "webhook",
-          remaining_value: parsed.data.remaining_value,
-          max_value: parsed.data.max_value,
-          resets_at: parsed.data.resets_at,
-          clear_notified_at: resetsAtChanged,
-          raw_parsed_json: rawPayload,
-          logged_at: now.toISOString(),
-        });
+        const updated = await repo.recordQuotaUpdateWithSnapshot(
+          {
+            quota_id: meter.id,
+            account_id: account.id,
+            source: "webhook",
+            remaining_value: parsed.data.remaining_value,
+            max_value: parsed.data.max_value,
+            resets_at: parsed.data.resets_at,
+            clear_notified_at: resetsAtChanged,
+            raw_parsed_json: rawPayload,
+            logged_at: now.toISOString(),
+          },
+          targetUserId,
+        );
 
         if (!updated) {
           return jsonError(404, "Quota meter not found.", {
@@ -248,7 +275,7 @@ export function createUsageHandlers(
           });
         }
 
-        const quota = await repo.getQuotaById(meter.id);
+        const quota = await repo.getQuotaById(meter.id, targetUserId);
 
         return NextResponse.json(
           {

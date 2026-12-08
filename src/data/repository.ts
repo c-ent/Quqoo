@@ -14,8 +14,34 @@ import { getPool, withTransaction, type DbPoolLike, type QueryExecutor } from ".
 export const SNAPSHOT_SOURCES = ["screenshot", "manual", "webhook"] as const;
 export type SnapshotSource = (typeof SNAPSHOT_SOURCES)[number];
 
+export interface UserRecord {
+  id: string;
+  email: string;
+  name: string | null;
+  password_hash: string;
+  gemini_api_key_enc: string | null;
+  api_token: string;
+  is_owner: boolean;
+  created_at: string;
+}
+
+export interface CreateUserInput {
+  email: string;
+  name?: string | null;
+  password_hash: string;
+  api_token: string;
+  is_owner?: boolean;
+}
+
+export interface UpdateUserSettingsInput {
+  name?: string | null;
+  gemini_api_key_enc?: string | null;
+  api_token?: string;
+}
+
 export interface AccountRecord {
   id: string;
+  user_id?: string | null;
   provider: string;
   label: string;
   profile_hint: string | null;
@@ -289,9 +315,28 @@ function toNullableUtcIso(value: TimestampInput): string | null {
   return toUtcIso(value);
 }
 
+function mapUserRow(row: Record<string, unknown>): UserRecord {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    name: row.name === null || row.name === undefined ? null : String(row.name),
+    password_hash: String(row.password_hash),
+    gemini_api_key_enc:
+      row.gemini_api_key_enc === null || row.gemini_api_key_enc === undefined
+        ? null
+        : String(row.gemini_api_key_enc),
+    api_token: String(row.api_token),
+    is_owner: Boolean(row.is_owner),
+    created_at: toUtcIso(row.created_at as string | Date),
+  };
+}
+
 function mapAccountRow(row: Record<string, unknown>): AccountRecord {
   return {
     id: String(row.id),
+    ...(row.user_id !== undefined
+      ? { user_id: row.user_id === null ? null : String(row.user_id) }
+      : {}),
     provider: String(row.provider),
     label: String(row.label),
     profile_hint: row.profile_hint === null || row.profile_hint === undefined ? null : String(row.profile_hint),
@@ -362,6 +407,8 @@ function mapSnapshotHistoryRow(row: Record<string, unknown>): SnapshotHistoryEnt
   };
 }
 
+const USER_COLUMNS =
+  "id, email, name, password_hash, gemini_api_key_enc, api_token, is_owner, created_at";
 const ACCOUNT_COLUMNS = "id, provider, label, profile_hint, notes, created_at";
 const QUOTA_COLUMNS =
   "id, name, type, window_minutes, remaining_value, max_value, resets_at, notified_at, updated_at";
@@ -371,11 +418,17 @@ const SNAPSHOT_COLUMNS =
 async function fetchAccountById(
   executor: QueryExecutor,
   id: string,
+  userId?: string,
 ): Promise<AccountRecord | null> {
-  const result = await executor.query(
-    `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE id = $1`,
-    [id],
-  );
+  const result = userId
+    ? await executor.query(
+        `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE id = $1 AND user_id = $2`,
+        [id, userId],
+      )
+    : await executor.query(
+        `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE id = $1`,
+        [id],
+      );
   return result.rows[0] ? mapAccountRow(result.rows[0]) : null;
 }
 
@@ -411,23 +464,172 @@ async function fetchQuotaAccountIdsMap(
  */
 export function createRepository(db: DbPoolLike) {
   return {
-    async listAccounts(): Promise<AccountRecord[]> {
+    async countUsers(): Promise<number> {
+      const result = await db.query(`SELECT COUNT(*)::int AS count FROM users`);
+      return Number(result.rows[0]?.count ?? 0);
+    },
+
+    async createUser(input: CreateUserInput): Promise<UserRecord> {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const normalizedName = input.name?.trim() || null;
       const result = await db.query(
-        `SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at ASC, id ASC`,
+        `INSERT INTO users (email, name, password_hash, api_token, is_owner)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING ${USER_COLUMNS}`,
+        [
+          normalizedEmail,
+          normalizedName,
+          input.password_hash,
+          input.api_token,
+          Boolean(input.is_owner),
+        ],
       );
+      return mapUserRow(result.rows[0]);
+    },
+
+    async getUserByEmail(email: string): Promise<UserRecord | null> {
+      const normalizedEmail = email.trim().toLowerCase();
+      const result = await db.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE lower(email) = $1 LIMIT 1`,
+        [normalizedEmail],
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async getUserById(id: string): Promise<UserRecord | null> {
+      const userId = normalizeRequiredId(id, "user id");
+      const result = await db.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = $1 LIMIT 1`,
+        [userId],
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async getUserByApiToken(token: string): Promise<UserRecord | null> {
+      const trimmed = token.trim();
+      if (!trimmed) {
+        return null;
+      }
+      const result = await db.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE api_token = $1 LIMIT 1`,
+        [trimmed],
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async getOwnerUser(): Promise<UserRecord | null> {
+      const result = await db.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE is_owner = true ORDER BY created_at ASC LIMIT 1`,
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async updateUserSettings(
+      userId: string,
+      input: UpdateUserSettingsInput,
+    ): Promise<UserRecord | null> {
+      const validUserId = normalizeRequiredId(userId, "user id");
+      const assignments: string[] = [];
+      const values: unknown[] = [];
+
+      if (input.name !== undefined) {
+        values.push(input.name?.trim() || null);
+        assignments.push(`name = $${values.length}`);
+      }
+      if (input.gemini_api_key_enc !== undefined) {
+        values.push(input.gemini_api_key_enc);
+        assignments.push(`gemini_api_key_enc = $${values.length}`);
+      }
+      if (input.api_token !== undefined) {
+        values.push(input.api_token);
+        assignments.push(`api_token = $${values.length}`);
+      }
+
+      if (assignments.length === 0) {
+        return this.getUserById(validUserId);
+      }
+
+      values.push(validUserId);
+      const result = await db.query(
+        `UPDATE users
+         SET ${assignments.join(", ")}
+         WHERE id = $${values.length}
+         RETURNING ${USER_COLUMNS}`,
+        values,
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async createSession(sessionIdHash: string, userId: string, expiresAtIso: string): Promise<void> {
+      await db.query(
+        `INSERT INTO sessions (id, user_id, expires_at)
+         VALUES ($1, $2, $3)`,
+        [sessionIdHash, userId, expiresAtIso],
+      );
+    },
+
+    async getSessionUser(sessionIdHash: string, nowIso: string): Promise<UserRecord | null> {
+      const result = await db.query(
+        `SELECT u.id, u.email, u.name, u.password_hash, u.gemini_api_key_enc, u.api_token, u.is_owner, u.created_at
+         FROM sessions s
+         INNER JOIN users u ON u.id = s.user_id
+         WHERE s.id = $1 AND s.expires_at > $2
+         LIMIT 1`,
+        [sessionIdHash, nowIso],
+      );
+      return result.rows[0] ? mapUserRow(result.rows[0]) : null;
+    },
+
+    async deleteSession(sessionIdHash: string): Promise<void> {
+      await db.query(`DELETE FROM sessions WHERE id = $1`, [sessionIdHash]);
+    },
+
+    async claimUnownedDataForUser(userId: string): Promise<void> {
+      const validUserId = normalizeRequiredId(userId, "user id");
+      await withTransaction(db, async (tx) => {
+        await tx.query(`UPDATE accounts SET user_id = $1 WHERE user_id IS NULL`, [validUserId]);
+        await tx.query(`UPDATE quotas SET user_id = $1 WHERE user_id IS NULL`, [validUserId]);
+        await tx.query(`UPDATE snapshots SET user_id = $1 WHERE user_id IS NULL`, [validUserId]);
+      });
+    },
+
+    async listAccounts(userId?: string): Promise<AccountRecord[]> {
+      const result = userId
+        ? await db.query(
+            `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE user_id = $1 ORDER BY created_at ASC, id ASC`,
+            [userId],
+          )
+        : await db.query(
+            `SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at ASC, id ASC`,
+          );
       return result.rows.map(mapAccountRow);
     },
 
-    async listAccountsWithQuotas(): Promise<AccountWithQuotas[]> {
-      const accountsResult = await db.query(
-        `SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at ASC, id ASC`,
-      );
-      const linksResult = await db.query(
-        `SELECT aq.account_id, q.id, q.name, q.type, q.window_minutes, q.remaining_value, q.max_value, q.resets_at, q.notified_at, q.updated_at
-         FROM account_quotas aq
-         INNER JOIN quotas q ON q.id = aq.quota_id
-         ORDER BY q.updated_at DESC, q.id ASC`,
-      );
+    async listAccountsWithQuotas(userId?: string): Promise<AccountWithQuotas[]> {
+      const accountsResult = userId
+        ? await db.query(
+            `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE user_id = $1 ORDER BY created_at ASC, id ASC`,
+            [userId],
+          )
+        : await db.query(
+            `SELECT ${ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at ASC, id ASC`,
+          );
+      const linksResult = userId
+        ? await db.query(
+            `SELECT aq.account_id, q.id, q.name, q.type, q.window_minutes, q.remaining_value, q.max_value, q.resets_at, q.notified_at, q.updated_at
+             FROM account_quotas aq
+             INNER JOIN quotas q ON q.id = aq.quota_id
+             INNER JOIN accounts a ON a.id = aq.account_id
+             WHERE a.user_id = $1
+             ORDER BY q.updated_at DESC, q.id ASC`,
+            [userId],
+          )
+        : await db.query(
+            `SELECT aq.account_id, q.id, q.name, q.type, q.window_minutes, q.remaining_value, q.max_value, q.resets_at, q.notified_at, q.updated_at
+             FROM account_quotas aq
+             INNER JOIN quotas q ON q.id = aq.quota_id
+             ORDER BY q.updated_at DESC, q.id ASC`,
+          );
 
       const quotasByAccount = new Map<string, QuotaRecord[]>();
       for (const row of linksResult.rows) {
@@ -450,48 +652,63 @@ export function createRepository(db: DbPoolLike) {
       });
     },
 
-    async getAccountById(id: string): Promise<AccountRecord | null> {
+    async getAccountById(id: string, userId?: string): Promise<AccountRecord | null> {
       const accountId = normalizeRequiredId(id, "account id");
-      return fetchAccountById(db, accountId);
+      return fetchAccountById(db, accountId, userId);
     },
 
-    async findAccountsByLabel(label: string, provider?: string): Promise<AccountRecord[]> {
+    async findAccountsByLabel(
+      label: string,
+      provider?: string,
+      userId?: string,
+    ): Promise<AccountRecord[]> {
       const normalizedLabel = normalizeRequiredId(label, "account label");
       const normalizedProvider = provider?.trim();
+      const conditions = ["lower(label) = lower($1)"];
+      const values: unknown[] = [normalizedLabel];
 
       if (normalizedProvider) {
-        const result = await db.query(
-          `SELECT ${ACCOUNT_COLUMNS}
-           FROM accounts
-           WHERE lower(label) = lower($1) AND lower(provider) = lower($2)
-           ORDER BY created_at ASC, id ASC`,
-          [normalizedLabel, normalizedProvider],
-        );
-        return result.rows.map(mapAccountRow);
+        values.push(normalizedProvider);
+        conditions.push(`lower(provider) = lower($${values.length})`);
+      }
+      if (userId) {
+        values.push(userId);
+        conditions.push(`user_id = $${values.length}`);
       }
 
       const result = await db.query(
         `SELECT ${ACCOUNT_COLUMNS}
          FROM accounts
-         WHERE lower(label) = lower($1)
+         WHERE ${conditions.join(" AND ")}
          ORDER BY created_at ASC, id ASC`,
-        [normalizedLabel],
+        values,
       );
       return result.rows.map(mapAccountRow);
     },
 
-    async createAccount(input: CreateAccountInput): Promise<AccountRecord> {
+    async createAccount(input: CreateAccountInput, userId?: string): Promise<AccountRecord> {
       const data = parseOrThrow(createAccountInputSchema, input, "createAccount input");
-      const result = await db.query(
-        `INSERT INTO accounts (provider, label, profile_hint, notes)
-         VALUES ($1, $2, $3, $4)
-         RETURNING ${ACCOUNT_COLUMNS}`,
-        [data.provider, data.label, data.profile_hint ?? null, data.notes ?? null],
-      );
+      const result = userId
+        ? await db.query(
+            `INSERT INTO accounts (user_id, provider, label, profile_hint, notes)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING ${ACCOUNT_COLUMNS}`,
+            [userId, data.provider, data.label, data.profile_hint ?? null, data.notes ?? null],
+          )
+        : await db.query(
+            `INSERT INTO accounts (provider, label, profile_hint, notes)
+             VALUES ($1, $2, $3, $4)
+             RETURNING ${ACCOUNT_COLUMNS}`,
+            [data.provider, data.label, data.profile_hint ?? null, data.notes ?? null],
+          );
       return mapAccountRow(result.rows[0]);
     },
 
-    async updateAccount(id: string, input: UpdateAccountInput): Promise<AccountRecord | null> {
+    async updateAccount(
+      id: string,
+      input: UpdateAccountInput,
+      userId?: string,
+    ): Promise<AccountRecord | null> {
       const accountId = normalizeRequiredId(id, "account id");
       const data = parseOrThrow(updateAccountInputSchema, input, "updateAccount input");
 
@@ -516,46 +733,61 @@ export function createRepository(db: DbPoolLike) {
       }
 
       if (assignments.length === 0) {
-        return fetchAccountById(db, accountId);
+        return fetchAccountById(db, accountId, userId);
       }
 
       values.push(accountId);
+      const idParam = `$${values.length}`;
+      let whereClause = `id = ${idParam}`;
+      if (userId) {
+        values.push(userId);
+        whereClause += ` AND user_id = $${values.length}`;
+      }
+
       const result = await db.query(
         `UPDATE accounts
          SET ${assignments.join(", ")}
-         WHERE id = $${values.length}
+         WHERE ${whereClause}
          RETURNING ${ACCOUNT_COLUMNS}`,
         values,
       );
       return result.rows[0] ? mapAccountRow(result.rows[0]) : null;
     },
 
-    async deleteAccount(id: string): Promise<DeleteAccountResult> {
+    async deleteAccount(id: string, userId?: string): Promise<DeleteAccountResult> {
       const accountId = normalizeRequiredId(id, "account id");
 
       return withTransaction(db, async (tx) => {
-        const unsharedResult = await tx.query(
-          `SELECT aq.quota_id
-           FROM account_quotas aq
-           WHERE aq.account_id = $1
-             AND NOT EXISTS (
-               SELECT 1
-               FROM account_quotas aq_other
-               WHERE aq_other.quota_id = aq.quota_id
-                 AND aq_other.account_id <> $1
-             )`,
-          [accountId],
-        );
-
-        const unsharedQuotaIds = unsharedResult.rows.map((row) => String(row.quota_id));
-
-        const deletedAccountResult = await tx.query(
-          `DELETE FROM accounts WHERE id = $1 RETURNING id`,
-          [accountId],
-        );
+        const deletedAccountResult = userId
+          ? await tx.query(
+              `DELETE FROM accounts WHERE id = $1 AND user_id = $2 RETURNING id`,
+              [accountId, userId],
+            )
+          : await tx.query(
+              `DELETE FROM accounts WHERE id = $1 RETURNING id`,
+              [accountId],
+            );
         if (deletedAccountResult.rows.length === 0) {
           return { deleted: false, deletedQuotaIds: [] };
         }
+
+        const unsharedResult = await tx.query(
+          userId
+            ? `SELECT q.id AS quota_id
+               FROM quotas q
+               WHERE q.user_id = $1
+                 AND NOT EXISTS (
+                   SELECT 1 FROM account_quotas aq WHERE aq.quota_id = q.id
+                 )`
+            : `SELECT q.id AS quota_id
+               FROM quotas q
+               WHERE NOT EXISTS (
+                 SELECT 1 FROM account_quotas aq WHERE aq.quota_id = q.id
+               )`,
+          userId ? [userId] : [],
+        );
+
+        const unsharedQuotaIds = unsharedResult.rows.map((row) => String(row.quota_id));
 
         if (unsharedQuotaIds.length > 0) {
           await tx.query(
@@ -568,9 +800,14 @@ export function createRepository(db: DbPoolLike) {
       });
     },
 
-    async listQuotas(): Promise<QuotaWithAccountIds[]> {
+    async listQuotas(userId?: string): Promise<QuotaWithAccountIds[]> {
       const [quotasResult, accountIdsMap] = await Promise.all([
-        db.query(`SELECT ${QUOTA_COLUMNS} FROM quotas ORDER BY updated_at DESC, id ASC`),
+        userId
+          ? db.query(
+              `SELECT ${QUOTA_COLUMNS} FROM quotas WHERE user_id = $1 ORDER BY updated_at DESC, id ASC`,
+              [userId],
+            )
+          : db.query(`SELECT ${QUOTA_COLUMNS} FROM quotas ORDER BY updated_at DESC, id ASC`),
         fetchQuotaAccountIdsMap(db),
       ]);
 
@@ -583,10 +820,15 @@ export function createRepository(db: DbPoolLike) {
       });
     },
 
-    async getQuotaById(id: string): Promise<QuotaWithAccountIds | null> {
+    async getQuotaById(id: string, userId?: string): Promise<QuotaWithAccountIds | null> {
       const quotaId = normalizeRequiredId(id, "quota id");
       const [quotaResult, accountIdsMap] = await Promise.all([
-        db.query(`SELECT ${QUOTA_COLUMNS} FROM quotas WHERE id = $1`, [quotaId]),
+        userId
+          ? db.query(
+              `SELECT ${QUOTA_COLUMNS} FROM quotas WHERE id = $1 AND user_id = $2`,
+              [quotaId, userId],
+            )
+          : db.query(`SELECT ${QUOTA_COLUMNS} FROM quotas WHERE id = $1`, [quotaId]),
         fetchQuotaAccountIdsMap(db, quotaId),
       ]);
 
@@ -601,7 +843,7 @@ export function createRepository(db: DbPoolLike) {
       };
     },
 
-    async createQuota(input: CreateQuotaInput): Promise<QuotaWithAccountIds> {
+    async createQuota(input: CreateQuotaInput, userId?: string): Promise<QuotaWithAccountIds> {
       const data = parseOrThrow(createQuotaInputSchema, input, "createQuota input");
       const uniqueAccountIds = Array.from(new Set(data.account_ids ?? []));
       const windowMinutes =
@@ -613,21 +855,38 @@ export function createRepository(db: DbPoolLike) {
       const nowIso = new Date().toISOString();
 
       return withTransaction(db, async (tx) => {
-        const quotaResult = await tx.query(
-          `INSERT INTO quotas (name, type, window_minutes, remaining_value, max_value, resets_at, notified_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           RETURNING ${QUOTA_COLUMNS}`,
-          [
-            data.name,
-            data.type,
-            windowMinutes,
-            data.remaining_value,
-            data.max_value,
-            toNullableUtcIso(data.resets_at),
-            toNullableUtcIso(data.notified_at),
-            nowIso,
-          ],
-        );
+        const quotaResult = userId
+          ? await tx.query(
+              `INSERT INTO quotas (user_id, name, type, window_minutes, remaining_value, max_value, resets_at, notified_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+               RETURNING ${QUOTA_COLUMNS}`,
+              [
+                userId,
+                data.name,
+                data.type,
+                windowMinutes,
+                data.remaining_value,
+                data.max_value,
+                toNullableUtcIso(data.resets_at),
+                toNullableUtcIso(data.notified_at),
+                nowIso,
+              ],
+            )
+          : await tx.query(
+              `INSERT INTO quotas (name, type, window_minutes, remaining_value, max_value, resets_at, notified_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               RETURNING ${QUOTA_COLUMNS}`,
+              [
+                data.name,
+                data.type,
+                windowMinutes,
+                data.remaining_value,
+                data.max_value,
+                toNullableUtcIso(data.resets_at),
+                toNullableUtcIso(data.notified_at),
+                nowIso,
+              ],
+            );
 
         const quota = mapQuotaRow(quotaResult.rows[0]);
 
@@ -647,7 +906,11 @@ export function createRepository(db: DbPoolLike) {
       });
     },
 
-    async updateQuota(id: string, input: UpdateQuotaInput): Promise<QuotaRecord | null> {
+    async updateQuota(
+      id: string,
+      input: UpdateQuotaInput,
+      userId?: string,
+    ): Promise<QuotaRecord | null> {
       const quotaId = normalizeRequiredId(id, "quota id");
       const data = parseOrThrow(updateQuotaInputSchema, input, "updateQuota input");
 
@@ -688,10 +951,16 @@ export function createRepository(db: DbPoolLike) {
       assignments.push(`updated_at = $${values.length}`);
 
       values.push(quotaId);
+      let whereClause = `id = $${values.length}`;
+      if (userId) {
+        values.push(userId);
+        whereClause += ` AND user_id = $${values.length}`;
+      }
+
       const result = await db.query(
         `UPDATE quotas
          SET ${assignments.join(", ")}
-         WHERE id = $${values.length}
+         WHERE ${whereClause}
          RETURNING ${QUOTA_COLUMNS}`,
         values,
       );
@@ -699,12 +968,17 @@ export function createRepository(db: DbPoolLike) {
       return result.rows[0] ? mapQuotaRow(result.rows[0]) : null;
     },
 
-    async deleteQuota(id: string): Promise<boolean> {
+    async deleteQuota(id: string, userId?: string): Promise<boolean> {
       const quotaId = normalizeRequiredId(id, "quota id");
-      const result = await db.query(
-        `DELETE FROM quotas WHERE id = $1 RETURNING id`,
-        [quotaId],
-      );
+      const result = userId
+        ? await db.query(
+            `DELETE FROM quotas WHERE id = $1 AND user_id = $2 RETURNING id`,
+            [quotaId, userId],
+          )
+        : await db.query(
+            `DELETE FROM quotas WHERE id = $1 RETURNING id`,
+            [quotaId],
+          );
       return result.rows.length > 0;
     },
 
@@ -774,27 +1048,41 @@ export function createRepository(db: DbPoolLike) {
     async claimQuotaResetNotification(
       quotaId: string,
       notifiedAt: string | Date,
+      userId?: string,
     ): Promise<QuotaRecord | null> {
       const validQuotaId = normalizeRequiredId(quotaId, "quota id");
       const validated = parseOrThrow(requiredTimestampSchema, notifiedAt, "notifiedAt");
       const notifiedIso = toUtcIso(validated);
 
-      const result = await db.query(
-        `UPDATE quotas
-         SET notified_at = $2, updated_at = $2
-         WHERE id = $1
-           AND (
-             notified_at IS NULL
-             OR (resets_at IS NOT NULL AND notified_at < resets_at)
-           )
-         RETURNING ${QUOTA_COLUMNS}`,
-        [validQuotaId, notifiedIso],
-      );
+      const result = userId
+        ? await db.query(
+            `UPDATE quotas
+             SET notified_at = $2, updated_at = $2
+             WHERE id = $1
+               AND user_id = $3
+               AND (
+                 notified_at IS NULL
+                 OR (resets_at IS NOT NULL AND notified_at < resets_at)
+               )
+             RETURNING ${QUOTA_COLUMNS}`,
+            [validQuotaId, notifiedIso, userId],
+          )
+        : await db.query(
+            `UPDATE quotas
+             SET notified_at = $2, updated_at = $2
+             WHERE id = $1
+               AND (
+                 notified_at IS NULL
+                 OR (resets_at IS NOT NULL AND notified_at < resets_at)
+               )
+             RETURNING ${QUOTA_COLUMNS}`,
+            [validQuotaId, notifiedIso],
+          );
 
       return result.rows[0] ? mapQuotaRow(result.rows[0]) : null;
     },
 
-    async recordSnapshot(input: RecordSnapshotInput): Promise<SnapshotRecord> {
+    async recordSnapshot(input: RecordSnapshotInput, userId?: string): Promise<SnapshotRecord> {
       const data = parseOrThrow(recordSnapshotInputSchema, input, "recordSnapshot input");
       const loggedAtIso = data.logged_at ? toUtcIso(data.logged_at) : new Date().toISOString();
       const rawJsonText =
@@ -802,26 +1090,43 @@ export function createRepository(db: DbPoolLike) {
           ? JSON.stringify(data.raw_parsed_json)
           : null;
 
-      const result = await db.query(
-        `INSERT INTO snapshots (quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
-         RETURNING ${SNAPSHOT_COLUMNS}`,
-        [
-          data.quota_id,
-          data.account_id ?? null,
-          data.source,
-          data.remaining_value,
-          toNullableUtcIso(data.resets_at),
-          rawJsonText,
-          loggedAtIso,
-        ],
-      );
+      const result = userId
+        ? await db.query(
+            `INSERT INTO snapshots (user_id, quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+             RETURNING ${SNAPSHOT_COLUMNS}`,
+            [
+              userId,
+              data.quota_id,
+              data.account_id ?? null,
+              data.source,
+              data.remaining_value,
+              toNullableUtcIso(data.resets_at),
+              rawJsonText,
+              loggedAtIso,
+            ],
+          )
+        : await db.query(
+            `INSERT INTO snapshots (quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+             RETURNING ${SNAPSHOT_COLUMNS}`,
+            [
+              data.quota_id,
+              data.account_id ?? null,
+              data.source,
+              data.remaining_value,
+              toNullableUtcIso(data.resets_at),
+              rawJsonText,
+              loggedAtIso,
+            ],
+          );
 
       return mapSnapshotRow(result.rows[0]);
     },
 
     async recordQuotaUpdateWithSnapshot(
       input: RecordQuotaUpdateWithSnapshotInput,
+      userId?: string,
     ): Promise<{ quota: QuotaRecord; snapshot: SnapshotRecord } | null> {
       const data = parseOrThrow(
         recordQuotaUpdateWithSnapshotInputSchema,
@@ -862,10 +1167,16 @@ export function createRepository(db: DbPoolLike) {
         assignments.push(`updated_at = $${values.length}`);
 
         values.push(data.quota_id);
+        let whereClause = `id = $${values.length}`;
+        if (userId) {
+          values.push(userId);
+          whereClause += ` AND user_id = $${values.length}`;
+        }
+
         const quotaResult = await tx.query(
           `UPDATE quotas
            SET ${assignments.join(", ")}
-           WHERE id = $${values.length}
+           WHERE ${whereClause}
            RETURNING ${QUOTA_COLUMNS}`,
           values,
         );
@@ -875,20 +1186,36 @@ export function createRepository(db: DbPoolLike) {
         }
 
         const updatedQuota = mapQuotaRow(quotaResult.rows[0]);
-        const snapshotResult = await tx.query(
-          `INSERT INTO snapshots (quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
-           RETURNING ${SNAPSHOT_COLUMNS}`,
-          [
-            data.quota_id,
-            data.account_id ?? null,
-            data.source,
-            data.remaining_value,
-            resetsAtIso !== undefined ? resetsAtIso : updatedQuota.resets_at,
-            rawJsonText,
-            timestampIso,
-          ],
-        );
+        const snapshotResult = userId
+          ? await tx.query(
+              `INSERT INTO snapshots (user_id, quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
+               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+               RETURNING ${SNAPSHOT_COLUMNS}`,
+              [
+                userId,
+                data.quota_id,
+                data.account_id ?? null,
+                data.source,
+                data.remaining_value,
+                resetsAtIso !== undefined ? resetsAtIso : updatedQuota.resets_at,
+                rawJsonText,
+                timestampIso,
+              ],
+            )
+          : await tx.query(
+              `INSERT INTO snapshots (quota_id, account_id, source, remaining_value, resets_at, raw_parsed_json, logged_at)
+               VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+               RETURNING ${SNAPSHOT_COLUMNS}`,
+              [
+                data.quota_id,
+                data.account_id ?? null,
+                data.source,
+                data.remaining_value,
+                resetsAtIso !== undefined ? resetsAtIso : updatedQuota.resets_at,
+                rawJsonText,
+                timestampIso,
+              ],
+            );
 
         return {
           quota: updatedQuota,
@@ -897,11 +1224,18 @@ export function createRepository(db: DbPoolLike) {
       });
     },
 
-    async listSnapshots(filter: ListSnapshotsFilter = {}): Promise<SnapshotHistoryEntry[]> {
+    async listSnapshots(
+      filter: ListSnapshotsFilter = {},
+      userId?: string,
+    ): Promise<SnapshotHistoryEntry[]> {
       const parsedFilter = parseOrThrow(listSnapshotsFilterSchema, filter, "listSnapshots filter");
       const conditions: string[] = [];
       const values: unknown[] = [];
 
+      if (userId) {
+        values.push(userId);
+        conditions.push(`s.user_id = $${values.length}`);
+      }
       if (parsedFilter.accountId !== undefined) {
         values.push(parsedFilter.accountId);
         conditions.push(`s.account_id = $${values.length}`);

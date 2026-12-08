@@ -10,6 +10,7 @@ import {
   type WebhookProvider,
 } from "@/domain/notifications";
 import type { RepositoryResolver } from "./accounts";
+import { requireSessionUser, type AuthContextOptions } from "./auth";
 import {
   databaseNotConfiguredResponse,
   formatZodIssues,
@@ -49,7 +50,7 @@ export interface WebhookDispatchResult {
   reason?: string;
 }
 
-export interface NotificationsHandlersOptions {
+export interface NotificationsHandlersOptions extends AuthContextOptions {
   now?: () => Date;
   fetchImpl?: typeof fetch;
   defaultWebhookUrl?: string;
@@ -135,6 +136,11 @@ export function createNotificationsHandlers(
 
   return {
     async triggerResetAlerts(request: Request): Promise<NextResponse> {
+      const auth = await requireSessionUser(request, options);
+      if ("response" in auth) {
+        return auth.response;
+      }
+
       const bodyResult = await parseJsonBody(request);
       if (!bodyResult.ok) {
         return bodyResult.response;
@@ -222,12 +228,12 @@ export function createNotificationsHandlers(
         }
 
         const uniqueQuotaIds = Array.from(new Set(parsed.data.quota_ids ?? []));
-        const accounts = await repo.listAccounts();
+        const accounts = await repo.listAccounts(auth.user.id);
         const accountLabelById = buildAccountLabelMap(accounts);
 
         const results = [];
         for (const quotaId of uniqueQuotaIds) {
-          const existingQuota = await repo.getQuotaById(quotaId);
+          const existingQuota = await repo.getQuotaById(quotaId, auth.user.id);
           if (!existingQuota) {
             results.push({
               quota_id: quotaId,
@@ -253,9 +259,13 @@ export function createNotificationsHandlers(
             continue;
           }
 
-          const claimedRecord = await repo.claimQuotaResetNotification(quotaId, now);
+          const claimedRecord = await repo.claimQuotaResetNotification(
+            quotaId,
+            now,
+            auth.user.id,
+          );
           if (!claimedRecord) {
-            const latestQuota = await repo.getQuotaById(quotaId);
+            const latestQuota = await repo.getQuotaById(quotaId, auth.user.id);
             results.push({
               quota_id: quotaId,
               claimed: false,

@@ -26,6 +26,16 @@ const TINY_PNG_BYTES = Uint8Array.from(
   ),
 );
 
+const TEST_OWNER = {
+  id: "owner-1",
+  email: "owner@example.com",
+  name: "Owner",
+  hasGeminiKey: false,
+  isOwner: true,
+  apiToken: "quqoo_test",
+  geminiApiKey: null,
+};
+
 describe("parse-client", () => {
   it("builds multipart FormData with image blob, local ISO timestamp, and optional account context", () => {
     const blob = new Blob([TINY_PNG_BYTES], { type: "image/png" });
@@ -74,6 +84,7 @@ describe("parse-client", () => {
     });
 
     const handlers = createParseHandlers({
+      getUser: async () => TEST_OWNER,
       generateContent,
       getApiKey: () => "test-key",
     });
@@ -120,6 +131,7 @@ describe("parse-client", () => {
 
   it("submits pasted text to /api/parse without requiring a Gemini key", async () => {
     const handlers = createParseHandlers({
+      getUser: async () => TEST_OWNER,
       getApiKey: () => undefined,
     });
 
@@ -152,6 +164,7 @@ describe("parse-client", () => {
 
   it("maps /api/parse error responses into structured fallback results", async () => {
     const handlers = createParseHandlers({
+      getUser: async () => TEST_OWNER,
       getApiKey: () => undefined,
     });
 
@@ -181,6 +194,7 @@ describe("parse-client", () => {
 
   it("falls back automatically to local OCR + text extractor when Gemini is unavailable", async () => {
     const handlers = createParseHandlers({
+      getUser: async () => TEST_OWNER,
       generateContent: async () => {
         throw Object.assign(new Error("UNAVAILABLE: high demand"), { status: 503 });
       },
@@ -332,6 +346,7 @@ describe("parse-client", () => {
     });
 
     const quotaHandlers = createQuotasHandlers(async () => repo, {
+      getUser: async () => TEST_OWNER,
       now: () => new Date("2026-12-07T17:00:00.000Z"),
     });
 

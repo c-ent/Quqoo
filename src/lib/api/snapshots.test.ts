@@ -185,9 +185,21 @@ function createInMemoryHistoryRepo() {
   return repo as unknown as QuqooRepository;
 }
 
+const TEST_AUTH = {
+  getUser: async () => ({
+    id: "user-1",
+    email: "user@example.com",
+    name: "Test User",
+    hasGeminiKey: false,
+    isOwner: true,
+    apiToken: "quqoo_test",
+    geminiApiKey: null,
+  }),
+};
+
 describe("snapshots API handlers", () => {
   it("returns 503 when DATABASE_URL is not configured", async () => {
-    const handlers = createSnapshotsHandlers(async () => null);
+    const handlers = createSnapshotsHandlers(async () => null, TEST_AUTH);
     const response = await handlers.listSnapshots(new Request("http://localhost/api/snapshots"));
     expect(response.status).toBe(503);
     const payload = (await response.json()) as { code: string };
@@ -196,7 +208,7 @@ describe("snapshots API handlers", () => {
 
   it("validates query parameters with Zod and returns 400 with issues on invalid filters", async () => {
     const repo = createInMemoryHistoryRepo();
-    const handlers = createSnapshotsHandlers(async () => repo);
+    const handlers = createSnapshotsHandlers(async () => repo, TEST_AUTH);
 
     const badSource = await handlers.listSnapshots(
       new Request("http://localhost/api/snapshots?source=invalid&limit=0&offset=-1"),
@@ -211,8 +223,8 @@ describe("snapshots API handlers", () => {
 
   it("returns reverse-chronological snapshots across screenshot parses and manual limit hits, supports filtering, and stays intact after meter reset", async () => {
     const repo = createInMemoryHistoryRepo();
-    const quotasHandlers = createQuotasHandlers(async () => repo);
-    const snapshotsHandlers = createSnapshotsHandlers(async () => repo);
+    const quotasHandlers = createQuotasHandlers(async () => repo, TEST_AUTH);
+    const snapshotsHandlers = createSnapshotsHandlers(async () => repo, TEST_AUTH);
 
     const claude = await repo.createAccount({ provider: "Claude", label: "Claude Code" });
     const antigravity = await repo.createAccount({ provider: "Antigravity", label: "Work #1" });

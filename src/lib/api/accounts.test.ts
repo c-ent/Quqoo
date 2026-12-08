@@ -122,10 +122,22 @@ function createInMemoryAccountRepo() {
   };
 }
 
+const TEST_AUTH = {
+  getUser: async () => ({
+    id: "user-1",
+    email: "user@example.com",
+    name: "Test User",
+    hasGeminiKey: false,
+    isOwner: true,
+    apiToken: "quqoo_test",
+    geminiApiKey: null,
+  }),
+};
+
 describe("accounts API handlers", () => {
   it("returns 503 when DATABASE_URL is not configured", async () => {
-    const handlers = createAccountsHandlers(async () => null);
-    const res = await handlers.listAccounts();
+    const handlers = createAccountsHandlers(async () => null, TEST_AUTH);
+    const res = await handlers.listAccounts(new Request("http://localhost/api/accounts"));
     expect(res.status).toBe(503);
     const body = (await res.json()) as { code: string };
     expect(body.code).toBe("DATABASE_NOT_CONFIGURED");
@@ -133,7 +145,7 @@ describe("accounts API handlers", () => {
 
   it("validates account creation payloads with Zod and normalizes optional fields", async () => {
     const { repo } = createInMemoryAccountRepo();
-    const handlers = createAccountsHandlers(async () => repo);
+    const handlers = createAccountsHandlers(async () => repo, TEST_AUTH);
 
     const invalidJsonRes = await handlers.createAccount(
       new Request("http://localhost/api/accounts", {
@@ -178,7 +190,7 @@ describe("accounts API handlers", () => {
 
   it("supports duplicate labels under the same provider and editing accounts", async () => {
     const { repo } = createInMemoryAccountRepo();
-    const handlers = createAccountsHandlers(async () => repo);
+    const handlers = createAccountsHandlers(async () => repo, TEST_AUTH);
 
     const first = await handlers.createAccount(
       new Request("http://localhost/api/accounts", {
@@ -232,7 +244,7 @@ describe("accounts API handlers", () => {
 
   it("deletes unshared meters on account delete while keeping shared pools intact", async () => {
     const { repo, quotas } = createInMemoryAccountRepo();
-    const handlers = createAccountsHandlers(async () => repo);
+    const handlers = createAccountsHandlers(async () => repo, TEST_AUTH);
 
     const web = await repo.createAccount({ provider: "Claude", label: "Claude Web" });
     const code = await repo.createAccount({ provider: "Claude", label: "Claude Code" });
@@ -252,7 +264,10 @@ describe("accounts API handlers", () => {
       account_ids: [web.id],
     });
 
-    const delRes = await handlers.deleteAccount(web.id);
+    const delRes = await handlers.deleteAccount(
+      new Request(`http://localhost/api/accounts/${web.id}`, { method: "DELETE" }),
+      web.id,
+    );
     expect(delRes.status).toBe(200);
     const delBody = (await delRes.json()) as { deleted: boolean; deletedQuotaIds: string[] };
     expect(delBody.deleted).toBe(true);

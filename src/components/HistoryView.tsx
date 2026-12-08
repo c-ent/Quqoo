@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Camera,
+  ChevronDown,
   Clock,
   Database,
   History,
@@ -32,8 +33,12 @@ import {
 } from "@/domain/history";
 import { redactEmailText, resolveAccountDisplay } from "@/domain/privacy";
 import { readApiError } from "@/lib/api-error";
+import type { PublicUser } from "@/lib/auth";
+import { readGuestWorkspace } from "@/lib/guest-store";
 import { useHideEmails } from "@/lib/privacy-client";
 import { AppShell } from "./AppShell";
+import { AuthModal } from "./AuthGate";
+import { HistoryListSkeleton } from "./LoadingSkeletons";
 import { ProviderIcon } from "./ProviderIcon";
 
 export interface HistoryViewProps {
@@ -44,6 +49,8 @@ export interface HistoryViewProps {
   initialSource?: HistorySnapshotSource | null;
   initialError?: string | null;
   initialNowIso: string;
+  initialUser?: PublicUser | null;
+  isGuestMode?: boolean;
 }
 
 const SOURCE_BADGE_CLASSES: Record<HistorySnapshotSource, string> = {
@@ -74,7 +81,11 @@ export function HistoryView({
   initialSource = null,
   initialError = null,
   initialNowIso,
+  initialUser = null,
+  isGuestMode = false,
 }: HistoryViewProps) {
+  const [currentUser, setCurrentUser] = useState<PublicUser | null>(initialUser);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<SnapshotHistoryEntry[]>(() =>
     sortSnapshotsReverseChronological(initialSnapshots),
   );
@@ -114,6 +125,22 @@ export function HistoryView({
 
   const fetchSnapshots = useCallback(
     async (nextAccountId: string, nextSource: string) => {
+      if (isGuestMode) {
+        const guest = readGuestWorkspace();
+        const filtered = guest.snapshots.filter((snap) => {
+          if (nextAccountId && snap.account_id !== nextAccountId) {
+            return false;
+          }
+          if (nextSource && snap.source !== nextSource) {
+            return false;
+          }
+          return true;
+        });
+        setSnapshots(sortSnapshotsReverseChronological(filtered));
+        setNowMs(Date.now());
+        return;
+      }
+
       if (!dbConfigured) {
         return;
       }
@@ -216,6 +243,10 @@ export function HistoryView({
       title="History"
       headerMeta={headerMeta}
       headerActions={headerActions}
+      currentUser={currentUser}
+      onUserUpdated={setCurrentUser}
+      isGuestMode={isGuestMode}
+      onOpenAuthModal={() => setAuthModalOpen(true)}
     >
       <div className="space-y-4">
         {!dbConfigured ? (
@@ -400,21 +431,27 @@ export function HistoryView({
                 >
                   Account
                 </label>
-                <select
-                  id="history-account-filter"
-                  name="account_id"
-                  value={accountIdFilter}
-                  disabled={!dbConfigured || loading}
-                  onChange={(event) => handleAccountFilterChange(event.target.value)}
-                  className="min-h-11 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs font-medium text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] disabled:opacity-50"
-                >
-                  <option value="">All accounts</option>
-                  {initialAccounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.provider} · {resolveAccountDisplay(account, hideEmails).inlineLabel}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    id="history-account-filter"
+                    name="account_id"
+                    value={accountIdFilter}
+                    disabled={!dbConfigured || loading}
+                    onChange={(event) => handleAccountFilterChange(event.target.value)}
+                    className="min-h-11 appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-8 text-xs font-medium text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] disabled:opacity-50"
+                  >
+                    <option value="">All accounts</option>
+                    {initialAccounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.provider} · {resolveAccountDisplay(account, hideEmails).inlineLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -424,21 +461,27 @@ export function HistoryView({
                 >
                   Source
                 </label>
-                <select
-                  id="history-source-filter"
-                  name="source"
-                  value={sourceFilter}
-                  disabled={!dbConfigured || loading}
-                  onChange={(event) => handleSourceFilterChange(event.target.value)}
-                  className="min-h-11 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs font-medium text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] disabled:opacity-50"
-                >
-                  <option value="">All sources</option>
-                  {HISTORY_SNAPSHOT_SOURCES.map((source) => (
-                    <option key={source} value={source}>
-                      {formatSnapshotSourceLabel(source)}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    id="history-source-filter"
+                    name="source"
+                    value={sourceFilter}
+                    disabled={!dbConfigured || loading}
+                    onChange={(event) => handleSourceFilterChange(event.target.value)}
+                    className="min-h-11 appearance-none rounded-md border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-8 text-xs font-medium text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] disabled:opacity-50"
+                  >
+                    <option value="">All sources</option>
+                    {HISTORY_SNAPSHOT_SOURCES.map((source) => (
+                      <option key={source} value={source}>
+                        {formatSnapshotSourceLabel(source)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
 
               {hasActiveFilter ? (
@@ -462,7 +505,9 @@ export function HistoryView({
             </p>
           </div>
 
-          {orderedSnapshots.length === 0 ? (
+          {loading ? (
+            <HistoryListSkeleton />
+          ) : orderedSnapshots.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--accent-text)]">
                 <History className="h-5 w-5" aria-hidden="true" />
@@ -655,6 +700,17 @@ export function HistoryView({
           )}
         </section>
       </div>
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode="signup"
+        guestItemCount={
+          isGuestMode && authModalOpen
+            ? readGuestWorkspace().accounts.length + readGuestWorkspace().quotas.length
+            : 0
+        }
+        onClose={() => setAuthModalOpen(false)}
+      />
     </AppShell>
   );
 }

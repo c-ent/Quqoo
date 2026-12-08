@@ -9,9 +9,9 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  return handlers.getAccount(id);
+  return handlers.getAccount(request, id);
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
@@ -19,7 +19,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   return handlers.updateAccount(request, id);
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  return handlers.deleteAccount(id);
+  return handlers.deleteAccount(request, id);
 }

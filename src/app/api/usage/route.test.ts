@@ -155,6 +155,12 @@ function createInMemoryUsageRepo(initial?: {
 
       return { quota: updated, snapshot };
     },
+    async getUserByApiToken() {
+      return null;
+    },
+    async getOwnerUser() {
+      return null;
+    },
     getSnapshots(): SnapshotRecord[] {
       return [...snapshots];
     },
