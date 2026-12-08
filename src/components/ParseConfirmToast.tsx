@@ -78,6 +78,7 @@ export interface ParseConfirmToastProps {
 type FocusableField = "remaining" | "max" | "percent" | "resets";
 
 const CREATE_NEW_ACCOUNT_VALUE = "__create_account__";
+const CUSTOM_PROVIDER_VALUE = "__custom_provider__";
 
 const MATCH_REASON_LABEL: Record<AccountMatchReason, string> = {
   targeted: "Selected account",
@@ -158,16 +159,28 @@ export function ParseConfirmToast({
       ? CREATE_NEW_ACCOUNT_VALUE
       : (accountMatch.account?.id ?? ""),
   );
-  const [newAccountProvider, setNewAccountProvider] = useState<string>(() => {
+  const [newAccountPreset, setNewAccountPreset] = useState<string>(() => {
     const raw = parsed?.provider?.trim();
     if (raw) {
       const preset = PROVIDER_PRESETS.find(
         (p) => p.toLowerCase() === raw.toLowerCase(),
       );
-      return preset ?? raw;
+      return preset ?? CUSTOM_PROVIDER_VALUE;
     }
     return "Claude";
   });
+  const [newAccountCustomProvider, setNewAccountCustomProvider] = useState<string>(() => {
+    const raw = parsed?.provider?.trim();
+    if (!raw) return "";
+    const isPreset = PROVIDER_PRESETS.some(
+      (p) => p.toLowerCase() === raw.toLowerCase(),
+    );
+    return isPreset ? "" : raw;
+  });
+  const newAccountProvider =
+    newAccountPreset === CUSTOM_PROVIDER_VALUE
+      ? newAccountCustomProvider
+      : newAccountPreset;
   const [newAccountLabel, setNewAccountLabel] = useState<string>(
     () => parsed?.account_identifier?.trim() || "Personal",
   );
@@ -573,6 +586,74 @@ export function ParseConfirmToast({
     ? availableMeters.find((m) => m.id === singlePlan.targetQuotaId) ?? null
     : null;
 
+  const renderNewAccountFields = (containerClassName: string) => (
+    <div className={containerClassName}>
+      <div className="space-y-1.5">
+        <label
+          htmlFor="parse-new-account-provider"
+          className="block text-[11px] font-medium text-[var(--ink-secondary)]"
+        >
+          AI tool / provider
+        </label>
+        <div className="relative">
+          <select
+            id="parse-new-account-provider"
+            value={newAccountPreset}
+            onChange={(event) => setNewAccountPreset(event.target.value)}
+            disabled={busy}
+            className="min-h-11 w-full appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-8 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+          >
+            {PROVIDER_PRESETS.map((preset) => (
+              <option key={preset} value={preset}>
+                {preset}
+              </option>
+            ))}
+            <option value={CUSTOM_PROVIDER_VALUE}>Custom provider...</option>
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+            aria-hidden="true"
+          />
+        </div>
+        {newAccountPreset === CUSTOM_PROVIDER_VALUE ? (
+          <div>
+            <label htmlFor="parse-new-account-custom-provider" className="sr-only">
+              Custom AI tool / provider name
+            </label>
+            <input
+              id="parse-new-account-custom-provider"
+              type="text"
+              value={newAccountCustomProvider}
+              onChange={(event) => setNewAccountCustomProvider(event.target.value)}
+              disabled={busy}
+              maxLength={100}
+              placeholder="e.g. Perplexity, Windsurf, Poe"
+              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div>
+        <label
+          htmlFor="parse-new-account-label"
+          className="mb-1.5 block text-[11px] font-medium text-[var(--ink-secondary)]"
+        >
+          Name or email
+        </label>
+        <input
+          id="parse-new-account-label"
+          type="text"
+          value={newAccountLabel}
+          onChange={(event) => setNewAccountLabel(event.target.value)}
+          disabled={busy}
+          placeholder="e.g. name@gmail.com, Personal"
+          className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+        />
+      </div>
+    </div>
+  );
+
   return (
     <aside
       ref={toastRef}
@@ -786,51 +867,11 @@ export function ParseConfirmToast({
                 ) : null}
               </div>
 
-              {isCreatingAccount ? (
-                <div className="grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="parse-new-account-provider"
-                      className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
-                    >
-                      AI tool / provider
-                    </label>
-                    <input
-                      id="parse-new-account-provider"
-                      type="text"
-                      list="parse-provider-presets"
-                      value={newAccountProvider}
-                      onChange={(event) => setNewAccountProvider(event.target.value)}
-                      disabled={busy}
-                      placeholder="e.g. Claude, Antigravity"
-                      className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    />
-                    <datalist id="parse-provider-presets">
-                      {PROVIDER_PRESETS.map((preset) => (
-                        <option key={preset} value={preset} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="parse-new-account-label"
-                      className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
-                    >
-                      Name or email
-                    </label>
-                    <input
-                      id="parse-new-account-label"
-                      type="text"
-                      value={newAccountLabel}
-                      onChange={(event) => setNewAccountLabel(event.target.value)}
-                      disabled={busy}
-                      placeholder="e.g. name@gmail.com, Personal"
-                      className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              ) : null}
+              {isCreatingAccount
+                ? renderNewAccountFields(
+                    "grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:grid-cols-2",
+                  )
+                : null}
             </div>
           )
         ) : accounts.length === 0 && !onCreateAccountAndConfirm ? (
@@ -872,49 +913,7 @@ export function ParseConfirmToast({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="parse-new-account-provider"
-                  className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
-                >
-                  AI tool / provider
-                </label>
-                <input
-                  id="parse-new-account-provider"
-                  type="text"
-                  list="parse-provider-presets"
-                  value={newAccountProvider}
-                  onChange={(event) => setNewAccountProvider(event.target.value)}
-                  disabled={busy}
-                  placeholder="e.g. Claude, Antigravity"
-                  className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
-                <datalist id="parse-provider-presets">
-                  {PROVIDER_PRESETS.map((preset) => (
-                    <option key={preset} value={preset} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="parse-new-account-label"
-                  className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
-                >
-                  Name or email
-                </label>
-                <input
-                  id="parse-new-account-label"
-                  type="text"
-                  value={newAccountLabel}
-                  onChange={(event) => setNewAccountLabel(event.target.value)}
-                  disabled={busy}
-                  placeholder="e.g. name@gmail.com, Personal"
-                  className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
-              </div>
-            </div>
+            {renderNewAccountFields("grid grid-cols-1 gap-2 sm:grid-cols-2")}
 
             <div className="max-h-[38vh] space-y-2 overflow-y-auto pr-1">
               {activePlans.map((plan, index) => {
