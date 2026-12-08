@@ -96,6 +96,7 @@ export function AuthForm({
       if (onSuccess) {
         onSuccess();
       }
+      window.dispatchEvent(new Event("quqoo-auth-change"));
       router.refresh();
     } catch {
       setError("Network error. Please try again.");

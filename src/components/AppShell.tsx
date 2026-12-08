@@ -136,6 +136,7 @@ export function AppShell({
     setSigningOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
+      window.dispatchEvent(new Event("quqoo-auth-change"));
       router.refresh();
     } finally {
       setSigningOut(false);
