@@ -32,13 +32,13 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const iconToneClasses =
     tone === "warning"
-      ? "bg-[var(--status-low-bg)] text-[var(--status-low-ink)]"
-      : "bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]";
+      ? "bg-(--status-low-bg) text-(--status-low-ink)"
+      : "bg-(--status-cooling-bg) text-(--status-cooling-ink)";
 
   const confirmToneClasses =
     tone === "warning"
-      ? "bg-[var(--status-low)] text-[#09090b] hover:opacity-90"
-      : "bg-[var(--status-cooling)] text-white hover:opacity-90";
+      ? "bg-(--status-low) text-[#09090b] hover:opacity-90"
+      : "bg-(--status-cooling) text-white hover:opacity-90";
 
   return (
     <ModalFrame
@@ -60,7 +60,7 @@ export function ConfirmDialog({
           </span>
           <p
             id="confirm-dialog-description"
-            className="text-xs leading-relaxed text-[var(--ink-secondary)]"
+            className="text-xs leading-relaxed text-(--ink-secondary)"
           >
             {description}
           </p>
@@ -69,7 +69,7 @@ export function ConfirmDialog({
         {error ? (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+            className="mt-4 rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3.5 py-2.5 text-xs text-(--status-cooling-ink)"
           >
             {error}
           </div>
@@ -81,7 +81,7 @@ export function ConfirmDialog({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
         >
           {cancelLabel}
         </button>

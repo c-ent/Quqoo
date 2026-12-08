@@ -139,13 +139,13 @@ type PasteStatusState =
 
 const SECTION_STYLE: Record<QuotaStatus, { dotClass: string }> = {
   Available: {
-    dotClass: "bg-[var(--status-available)]",
+    dotClass: "bg-(--status-available)",
   },
   Low: {
-    dotClass: "bg-[var(--status-low)]",
+    dotClass: "bg-(--status-low)",
   },
   "Cooling Down": {
-    dotClass: "bg-[var(--status-cooling)]",
+    dotClass: "bg-(--status-cooling)",
   },
 };
 
@@ -1592,7 +1592,7 @@ export function AccountsWorkspace({
   const renderMatrixHeader = () => (
     <div
       aria-hidden="true"
-      className={`hidden border-b border-[var(--border-subtle)] bg-[var(--surface-inset)]/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-tertiary)] md:grid md:items-center md:gap-3 ${FLEET_MATRIX_GRID_CLASSES}`}
+      className={`hidden border-b border-(--border-subtle) bg-(--surface-inset)/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-(--ink-tertiary) md:grid md:items-center md:gap-3 ${FLEET_MATRIX_GRID_CLASSES}`}
     >
       <span>Account</span>
       <span>Limit</span>
@@ -1650,32 +1650,32 @@ export function AccountsWorkspace({
       <section
         key={id}
         aria-labelledby={`next-ready-heading-${id}`}
-        className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+        className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`h-2 w-2 rounded-full ${styles.dotClass}`} aria-hidden="true" />
             <h2
               id={`next-ready-heading-${id}`}
-              className="text-sm font-semibold text-[var(--ink-primary)]"
+              className="text-sm font-semibold text-(--ink-primary)"
             >
               {title}
             </h2>
-            <span className="text-xs text-[var(--ink-tertiary)]">{subtitle}</span>
+            <span className="text-xs text-(--ink-tertiary)">{subtitle}</span>
           </div>
 
-          <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+          <span className="text-xs tabular-nums text-(--ink-tertiary)">
             {meterCount} {meterCount === 1 ? "limit" : "limits"} · {buckets.length}{" "}
             {buckets.length === 1 ? "account" : "accounts"}
           </span>
         </div>
 
         {buckets.length === 0 ? (
-          <div className="px-4 py-5 text-xs text-[var(--ink-tertiary)]">{emptyLabel}</div>
+          <div className="px-4 py-5 text-xs text-(--ink-tertiary)">{emptyLabel}</div>
         ) : (
           <div>
             {renderMatrixHeader()}
-            <div className="divide-y divide-[var(--border-subtle)]">
+            <div className="divide-y divide-(--border-subtle)">
               {buckets.map((bucket) =>
                 renderAccountCard(
                   `${id}-${bucket.account.id}`,
@@ -1694,7 +1694,7 @@ export function AccountsWorkspace({
     accounts.length > 0 ? (
       <div className="space-y-5">
         <div className="space-y-1">
-          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-tertiary)]">
+          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-(--ink-tertiary)">
             Status
           </p>
           {(
@@ -1703,25 +1703,25 @@ export function AccountsWorkspace({
                 id: "all" as const,
                 label: "All",
                 count: providerScopedAccounts.length,
-                dotClass: "bg-[var(--accent-text)]",
+                dotClass: "bg-(--accent-text)",
               },
               {
                 id: "Available" as const,
                 label: "Available",
                 count: statusNextReady.available.length,
-                dotClass: "bg-[var(--status-available)]",
+                dotClass: "bg-(--status-available)",
               },
               {
                 id: "Low" as const,
                 label: "Low (<20%)",
                 count: statusNextReady.low.length,
-                dotClass: "bg-[var(--status-low)]",
+                dotClass: "bg-(--status-low)",
               },
               {
                 id: "Cooling Down" as const,
                 label: "Cooling Down",
                 count: statusNextReady.coolingDown.length,
-                dotClass: "bg-[var(--status-cooling)]",
+                dotClass: "bg-(--status-cooling)",
               },
               ...(statusNextReady.unconfigured.length > 0
                 ? [
@@ -1729,7 +1729,7 @@ export function AccountsWorkspace({
                       id: "unconfigured" as const,
                       label: "No limit yet",
                       count: statusNextReady.unconfigured.length,
-                      dotClass: "bg-[var(--ink-tertiary)]",
+                      dotClass: "bg-(--ink-tertiary)",
                     },
                   ]
                 : []),
@@ -1747,17 +1747,17 @@ export function AccountsWorkspace({
                   }
                 }}
                 aria-pressed={active}
-                className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                   active
-                    ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+                    ? "bg-(--surface-elevated) text-(--ink-primary)"
+                    : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
                 }`}
               >
                 <span className="inline-flex items-center gap-2.5">
                   <span className={`h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
                   <span>{item.label}</span>
                 </span>
-                <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+                <span className="tabular-nums text-[11px] text-(--ink-tertiary)">
                   {item.count}
                 </span>
               </button>
@@ -1767,7 +1767,7 @@ export function AccountsWorkspace({
 
         {allProviderGroups.length > 0 ? (
           <div className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-tertiary)]">
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-(--ink-tertiary)">
               Providers
             </p>
 
@@ -1776,24 +1776,24 @@ export function AccountsWorkspace({
               onClick={() => handleSelectProviderFilter("all")}
               aria-pressed={activeProviderFilter === "all"}
               aria-label="Show all providers"
-              className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+              className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                 activeProviderFilter === "all"
-                  ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+                  ? "bg-(--surface-elevated) text-(--ink-primary)"
+                  : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
               }`}
             >
               <span className="inline-flex min-w-0 items-center gap-2.5">
                 <Layers
                   className={`h-3.5 w-3.5 shrink-0 ${
                     activeProviderFilter === "all"
-                      ? "text-[var(--accent-text)]"
-                      : "text-[var(--ink-tertiary)]"
+                      ? "text-(--accent-text)"
+                      : "text-(--ink-tertiary)"
                   }`}
                   aria-hidden="true"
                 />
                 <span className="truncate">All</span>
               </span>
-              <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+              <span className="tabular-nums text-[11px] text-(--ink-tertiary)">
                 {accounts.length}
               </span>
             </button>
@@ -1809,22 +1809,22 @@ export function AccountsWorkspace({
                   }
                   aria-pressed={active}
                   aria-label={`Filter to ${group.provider} only`}
-                  className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                  className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                     active
-                      ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+                      ? "bg-(--surface-elevated) text-(--ink-primary)"
+                      : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
                   }`}
                 >
                   <span className="inline-flex min-w-0 items-center gap-2.5">
                     <ProviderIcon
                       provider={group.provider}
                       className={`h-3.5 w-3.5 shrink-0 ${
-                        active ? "text-[var(--accent-text)]" : "text-[var(--ink-tertiary)]"
+                        active ? "text-(--accent-text)" : "text-(--ink-tertiary)"
                       }`}
                     />
                     <span className="truncate">{group.provider}</span>
                   </span>
-                  <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+                  <span className="tabular-nums text-[11px] text-(--ink-tertiary)">
                     {group.accounts.length}
                   </span>
                 </button>
@@ -1841,7 +1841,7 @@ export function AccountsWorkspace({
         aria-label="Live quota summary"
         className="hidden flex-wrap items-center gap-3 md:flex"
       >
-        <span className="font-mono text-xs tabular-nums text-[var(--ink-tertiary)]">
+        <span className="font-mono text-xs tabular-nums text-(--ink-tertiary)">
           {activeProviderFilter !== "all" ? `${activeProviderFilter} · ` : ""}
           {providerScopedAccounts.length}{" "}
           {providerScopedAccounts.length === 1 ? "account" : "accounts"} ·{" "}
@@ -1851,20 +1851,20 @@ export function AccountsWorkspace({
         </span>
 
         {providerScopedQuotas.length > 0 ? (
-          <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+          <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums text-(--ink-secondary)">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-available)]" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 rounded-full bg-(--status-available)" aria-hidden="true" />
               {statusNextReady.available.length} ready
             </span>
             {statusNextReady.low.length > 0 ? (
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-low)]" aria-hidden="true" />
+                <span className="h-1.5 w-1.5 rounded-full bg-(--status-low)" aria-hidden="true" />
                 {statusNextReady.low.length} low
               </span>
             ) : null}
             {statusNextReady.coolingDown.length > 0 ? (
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-cooling)]" aria-hidden="true" />
+                <span className="h-1.5 w-1.5 rounded-full bg-(--status-cooling)" aria-hidden="true" />
                 {statusNextReady.coolingDown.length} cooling
               </span>
             ) : null}
@@ -1879,7 +1879,7 @@ export function AccountsWorkspace({
         <>
           <div className="relative min-w-0 flex-1 sm:flex-initial">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
               aria-hidden="true"
             />
             <input
@@ -1890,14 +1890,14 @@ export function AccountsWorkspace({
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search accounts..."
               aria-label="Filter accounts, providers, or hints"
-              className="h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-8 pr-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--accent-primary)] focus:outline-none sm:w-52"
+              className="h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-8 pr-3 text-xs text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--accent-primary) focus:outline-none sm:w-52"
             />
           </div>
 
           <div
             role="group"
             aria-label="Dashboard view mode"
-            className="inline-flex h-11 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+            className="inline-flex h-11 overflow-hidden rounded-lg border border-(--border-subtle) bg-(--surface-card)"
           >
             <button
               type="button"
@@ -1906,11 +1906,11 @@ export function AccountsWorkspace({
               aria-label="Ready First view"
               className={`inline-flex h-full min-h-11 items-center gap-1.5 px-3 text-xs font-medium transition-colors ${
                 viewMode === "next-ready"
-                  ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  ? "bg-(--surface-elevated) text-(--ink-primary)"
+                  : "text-(--ink-secondary) hover:text-(--ink-primary)"
               }`}
             >
-              <ListChecks className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <ListChecks className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
               <span className="hidden sm:inline">Ready First</span>
             </button>
             <button
@@ -1921,13 +1921,13 @@ export function AccountsWorkspace({
               }}
               aria-pressed={viewMode === "by-provider"}
               aria-label="By Provider view"
-              className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-[var(--border-subtle)] px-3 text-xs font-medium transition-colors ${
+              className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-(--border-subtle) px-3 text-xs font-medium transition-colors ${
                 viewMode === "by-provider"
-                  ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  ? "bg-(--surface-elevated) text-(--ink-primary)"
+                  : "text-(--ink-secondary) hover:text-(--ink-primary)"
               }`}
             >
-              <LayoutGrid className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <LayoutGrid className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
               <span className="hidden sm:inline">By Provider</span>
             </button>
           </div>
@@ -1938,7 +1938,7 @@ export function AccountsWorkspace({
         type="button"
         onClick={openCreateAccount}
         disabled={!dbConfigured || busy}
-        className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
+        className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
       >
         <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Add account</span>
@@ -1975,19 +1975,19 @@ export function AccountsWorkspace({
         {!dbConfigured ? (
           <section
             role="status"
-            className="rounded-lg border border-[var(--status-low-border)] bg-[var(--surface-card)] p-4"
+            className="rounded-lg border border-(--status-low-border) bg-(--surface-card) p-4"
           >
             <div className="flex items-start gap-3">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[var(--status-low-bg)] text-[var(--status-low-ink)]">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-(--status-low-bg) text-(--status-low-ink)">
                 <Database className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+                <h2 className="text-sm font-semibold text-(--ink-primary)">
                   PostgreSQL database setup required
                 </h2>
-                <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                  Set <code className="font-mono text-[var(--ink-primary)]">DATABASE_URL</code> in
-                  your <code className="font-mono text-[var(--ink-primary)]">.env</code> file or
+                <p className="text-xs leading-relaxed text-(--ink-secondary)">
+                  Set <code className="font-mono text-(--ink-primary)">DATABASE_URL</code> in
+                  your <code className="font-mono text-(--ink-primary)">.env</code> file or
                   Vercel project environment variables (Supabase or Neon PostgreSQL) and reload to
                   create and persist accounts and shared quota pools.
                 </p>
@@ -1999,7 +1999,7 @@ export function AccountsWorkspace({
         {bannerError ? (
           <div
             role="alert"
-            className="flex items-start gap-3 rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-4 py-3 text-xs text-[var(--status-cooling-ink)]"
+            className="flex items-start gap-3 rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-4 py-3 text-xs text-(--status-cooling-ink)"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{bannerError}</span>
@@ -2009,7 +2009,7 @@ export function AccountsWorkspace({
         {resetAlertNotice ? (
           <div
             role="status"
-            className="flex items-center justify-between gap-3 rounded-lg border border-[var(--status-available-border)] bg-[var(--status-available-bg)] px-4 py-2 text-xs text-[var(--status-available-ink)]"
+            className="flex items-center justify-between gap-3 rounded-lg border border-(--status-available-border) bg-(--status-available-bg) px-4 py-2 text-xs text-(--status-available-ink)"
           >
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -2019,7 +2019,7 @@ export function AccountsWorkspace({
               type="button"
               onClick={() => setResetAlertNotice(null)}
               aria-label="Dismiss reset alert notice"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-[var(--status-available-ink)] transition-opacity hover:opacity-80"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-(--status-available-ink) transition-opacity hover:opacity-80"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -2030,15 +2030,15 @@ export function AccountsWorkspace({
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--accent-border) bg-(--surface-card) px-4 py-2.5 text-xs"
           >
             <div className="flex items-center gap-2.5">
               <Loader2
-                className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]"
+                className="h-4 w-4 shrink-0 animate-spin text-(--accent-text)"
                 aria-hidden="true"
               />
               <div>
-                <span className="font-medium text-[var(--ink-primary)]">
+                <span className="font-medium text-(--ink-primary)">
                   {pasteState.step === "compressing"
                     ? "Compressing screenshot..."
                     : pasteState.step === "vision"
@@ -2047,7 +2047,7 @@ export function AccountsWorkspace({
                         ? "Gemini unavailable — reading screenshot with local OCR backup..."
                         : "Extracting quota limits..."}
                 </span>
-                <span className="ml-2 text-[var(--ink-secondary)]">
+                <span className="ml-2 text-(--ink-secondary)">
                   Target:{" "}
                   {pasteState.targetAccountId
                     ? (accountLabelById.get(pasteState.targetAccountId) ??
@@ -2063,21 +2063,21 @@ export function AccountsWorkspace({
         ) : null}
 
         {showActiveFilterBanner ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2 text-[var(--ink-secondary)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-(--ink-secondary)">
               <span>Active filters:</span>
               {statusFilter !== "all" ? (
-                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                <span className="rounded bg-(--surface-elevated) px-2 py-0.5 font-medium text-(--ink-primary)">
                   Status: {statusFilter === "unconfigured" ? "Needs setup" : statusFilter}
                 </span>
               ) : null}
               {activeProviderFilter !== "all" ? (
-                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                <span className="rounded bg-(--surface-elevated) px-2 py-0.5 font-medium text-(--ink-primary)">
                   Provider: {activeProviderFilter}
                 </span>
               ) : null}
               {searchQuery.trim() ? (
-                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                <span className="rounded bg-(--surface-elevated) px-2 py-0.5 font-medium text-(--ink-primary)">
                   Query: &ldquo;{searchQuery.trim()}&rdquo;
                 </span>
               ) : null}
@@ -2085,7 +2085,7 @@ export function AccountsWorkspace({
             <button
               type="button"
               onClick={clearWorkspaceFilters}
-              className="inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 font-medium text-[var(--accent-text)] hover:bg-[var(--surface-elevated)]"
+              className="inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 font-medium text-(--accent-text) hover:bg-(--surface-elevated)"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               Clear filters
@@ -2125,14 +2125,14 @@ export function AccountsWorkspace({
                   onClick={() => handleSelectProviderFilter("all")}
                   aria-pressed={activeProviderFilter === "all"}
                   aria-label="Show all providers"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                     activeProviderFilter === "all"
-                      ? "border-[var(--accent-border)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                      ? "border-(--accent-border) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                      : "border-(--border-subtle) bg-(--surface-card) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                   }`}
                 >
                   <span>All</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                  <span className="font-mono text-[11px] tabular-nums text-(--ink-secondary)">
                     {accounts.length}
                   </span>
                 </button>
@@ -2148,10 +2148,10 @@ export function AccountsWorkspace({
                       }
                       aria-pressed={active}
                       aria-label={`Filter to ${group.provider} only`}
-                      className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                      className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                         active
-                          ? "border-[var(--accent-border)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
-                          : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                          ? "border-(--accent-border) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                          : "border-(--border-subtle) bg-(--surface-card) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                       }`}
                     >
                       <ProviderIcon
@@ -2159,7 +2159,7 @@ export function AccountsWorkspace({
                         className="h-3.5 w-3.5 shrink-0"
                       />
                       <span>{group.provider}</span>
-                      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                      <span className="font-mono text-[11px] tabular-nums text-(--ink-secondary)">
                         {group.accounts.length}
                       </span>
                     </button>
@@ -2178,16 +2178,16 @@ export function AccountsWorkspace({
                     processScreenshotFile(file);
                   }
                 }}
-                className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+                className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
               >
-                <div className="border-b border-[var(--border-subtle)] px-6 py-12 text-center">
-                  <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--accent-text)]">
+                <div className="border-b border-(--border-subtle) px-6 py-12 text-center">
+                  <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--accent-text)">
                     <Sparkles className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <h2 className="mt-4 text-lg font-semibold tracking-tight text-[var(--ink-primary)]">
+                  <h2 className="mt-4 text-lg font-semibold tracking-tight text-(--ink-primary)">
                     Know which AI account to use next
                   </h2>
-                  <p className="mx-auto mt-1.5 max-w-[54ch] text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  <p className="mx-auto mt-1.5 max-w-[54ch] text-xs leading-relaxed text-(--ink-secondary)">
                     Track usage limits and reset timers across Claude, ChatGPT, Antigravity,
                     Cursor, and Copilot in one place — no logins or cookies needed.
                   </p>
@@ -2197,7 +2197,7 @@ export function AccountsWorkspace({
                         type="button"
                         onClick={openCreateAccount}
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         Add an account
@@ -2221,9 +2221,9 @@ export function AccountsWorkspace({
                         type="button"
                         onClick={() => emptyUploadInputRef.current?.click()}
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-border) disabled:opacity-50"
                       >
-                        <Upload className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+                        <Upload className="h-4 w-4 text-(--accent-text)" aria-hidden="true" />
                         Paste (Ctrl+V) text or screenshot
                       </button>
                     </div>
@@ -2231,17 +2231,17 @@ export function AccountsWorkspace({
                 </div>
               </section>
             ) : filteredAccounts.length === 0 ? (
-              <section className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-card)] px-6 py-10 text-center">
-                <p className="text-sm font-medium text-[var(--ink-primary)]">
+              <section className="rounded-lg border border-dashed border-(--border-strong) bg-(--surface-card) px-6 py-10 text-center">
+                <p className="text-sm font-medium text-(--ink-primary)">
                   No accounts match your search or filter
                 </p>
-                <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                <p className="mt-1 text-xs text-(--ink-secondary)">
                   Clear your filters to see all accounts.
                 </p>
                 <button
                   type="button"
                   onClick={clearWorkspaceFilters}
-                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent-border)]"
+                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 text-xs font-medium text-(--ink-primary) hover:border-(--accent-border)"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                   Reset filters
@@ -2285,32 +2285,32 @@ export function AccountsWorkspace({
                 {showUnconfigured ? (
                   <section
                     aria-labelledby="next-ready-heading-unconfigured"
-                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+                    className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2.5">
                         <span
-                          className="h-2 w-2 rounded-full bg-[var(--ink-tertiary)]"
+                          className="h-2 w-2 rounded-full bg-(--ink-tertiary)"
                           aria-hidden="true"
                         />
                         <h2
                           id="next-ready-heading-unconfigured"
-                          className="text-sm font-semibold text-[var(--ink-primary)]"
+                          className="text-sm font-semibold text-(--ink-primary)"
                         >
                           No Limit Set Up
                         </h2>
-                        <span className="text-xs text-[var(--ink-tertiary)]">
+                        <span className="text-xs text-(--ink-tertiary)">
                           Click Set up limit or paste text / screenshot
                         </span>
                       </div>
-                      <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+                      <span className="text-xs tabular-nums text-(--ink-tertiary)">
                         {nextReady.unconfigured.length}{" "}
                         {nextReady.unconfigured.length === 1 ? "account" : "accounts"}
                       </span>
                     </div>
 
                     {renderMatrixHeader()}
-                    <div className="divide-y divide-[var(--border-subtle)]">
+                    <div className="divide-y divide-(--border-subtle)">
                       {nextReady.unconfigured.map((account) =>
                         renderAccountCard(`unconfigured-${account.id}`, account, []),
                       )}
@@ -2324,29 +2324,29 @@ export function AccountsWorkspace({
                   <section
                     key={group.provider}
                     aria-labelledby={`provider-heading-${group.provider}`}
-                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+                    className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
                   >
-                    <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
                       <div className="flex min-w-0 items-center gap-2">
                         <ProviderIcon
                           provider={group.provider}
-                          className="h-4 w-4 shrink-0 text-[var(--accent-text)]"
+                          className="h-4 w-4 shrink-0 text-(--accent-text)"
                         />
                         <h2
                           id={`provider-heading-${group.provider}`}
-                          className="truncate text-sm font-semibold text-[var(--ink-primary)]"
+                          className="truncate text-sm font-semibold text-(--ink-primary)"
                         >
                           {group.provider}
                         </h2>
                       </div>
-                      <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+                      <span className="text-xs tabular-nums text-(--ink-tertiary)">
                         {group.accounts.length}{" "}
                         {group.accounts.length === 1 ? "account" : "accounts"}
                       </span>
                     </div>
 
                     {renderMatrixHeader()}
-                    <div className="divide-y divide-[var(--border-subtle)]">
+                    <div className="divide-y divide-(--border-subtle)">
                       {group.accounts.map((account) =>
                         renderAccountCard(
                           account.id,

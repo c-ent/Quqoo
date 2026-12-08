@@ -31,7 +31,7 @@ export function CapacityGauge({
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={`w-full overflow-hidden rounded-full bg-[var(--surface-inset)] ${
+      className={`w-full overflow-hidden rounded-full bg-(--surface-inset) ${
         size === "md" ? "h-2" : "h-1.5"
       }`}
     >

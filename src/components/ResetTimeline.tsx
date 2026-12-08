@@ -39,15 +39,15 @@ export interface ResetTimelineProps {
 }
 
 const STATUS_DOT_COLOR: Record<QuotaStatus, string> = {
-  Available: "bg-[var(--status-available)]",
-  Low: "bg-[var(--status-low)]",
-  "Cooling Down": "bg-[var(--status-cooling)]",
+  Available: "bg-(--status-available)",
+  Low: "bg-(--status-low)",
+  "Cooling Down": "bg-(--status-cooling)",
 };
 
 const STATUS_TEXT_COLOR: Record<QuotaStatus, string> = {
-  Available: "text-[var(--status-available-ink)]",
-  Low: "text-[var(--status-low-ink)]",
-  "Cooling Down": "text-[var(--status-cooling-ink)]",
+  Available: "text-(--status-available-ink)",
+  Low: "text-(--status-low-ink)",
+  "Cooling Down": "text-(--status-cooling-ink)",
 };
 
 function formatLocalClock(date: Date): string {
@@ -124,18 +124,18 @@ export function ResetTimeline({
         onDrop={handleDrop}
         className={`hidden rounded-xl border transition-colors xl:block ${
           dragActive
-            ? "border-[var(--accent-border)] bg-[var(--accent-subtle)]"
-            : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+            ? "border-(--accent-border) bg-(--accent-subtle)"
+            : "border-(--border-subtle) bg-(--surface-card)"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-          <h2 className="text-[13px] font-semibold tracking-tight text-[var(--ink-primary)]">
+        <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
+          <h2 className="text-[13px] font-semibold tracking-tight text-(--ink-primary)">
             Quick Update
           </h2>
 
           <kbd
             title="Press Ctrl+V anywhere to paste usage text or a screenshot"
-            className="hidden rounded border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ink-tertiary)] sm:inline-flex"
+            className="hidden rounded border border-(--border-subtle) bg-(--surface-inset) px-1.5 py-0.5 font-mono text-[10px] font-medium text-(--ink-tertiary) sm:inline-flex"
             style={{ fontFamily: "var(--font-mono)" }}
           >
             Ctrl+V
@@ -160,7 +160,7 @@ export function ResetTimeline({
                   }
                 }}
                 disabled={busy}
-                className="min-h-11 w-full appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-9 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-ring)] focus:outline-none disabled:opacity-50"
+                className="min-h-11 w-full appearance-none rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-3 pr-9 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--border-strong) focus:border-(--accent-ring) focus:outline-none disabled:opacity-50"
               >
                 <option value="">
                   {hoveredPasteAccount && !activePasteAccount
@@ -174,7 +174,7 @@ export function ResetTimeline({
                 ))}
               </select>
               <ChevronDown
-                className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
                 aria-hidden="true"
               />
             </div>
@@ -182,10 +182,10 @@ export function ResetTimeline({
 
           <form onSubmit={handleQuickTextSubmit}>
             <div
-              className={`overflow-hidden rounded-lg border transition-colors focus-within:border-[var(--border-strong)] ${
+              className={`overflow-hidden rounded-lg border transition-colors focus-within:border-(--border-strong) ${
                 dragActive
-                  ? "border-dashed border-[var(--accent-border)] bg-[var(--surface-card)]"
-                  : "border-[var(--border-subtle)] bg-[var(--surface-inset)]"
+                  ? "border-dashed border-(--accent-border) bg-(--surface-card)"
+                  : "border-(--border-subtle) bg-(--surface-inset)"
               }`}
             >
               <label htmlFor="quick-paste-text-input" className="sr-only">
@@ -212,7 +212,7 @@ export function ResetTimeline({
                     ? "Drop screenshot to parse…"
                     : "Paste usage text, or drop/paste an image…"
                 }
-                className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1.5 text-xs leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:outline-none disabled:opacity-50"
+                className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1.5 text-xs leading-relaxed text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:outline-none disabled:opacity-50"
               />
 
               <input
@@ -232,24 +232,24 @@ export function ResetTimeline({
                 }}
               />
 
-              <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/80 px-1.5 py-1">
+              <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle)/80 px-1.5 py-1">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={busy}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-(--ink-secondary) transition-colors hover:bg-(--surface-elevated) hover:text-(--ink-primary) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
                 >
-                  <ImageUp className="h-3.5 w-3.5 text-[var(--ink-tertiary)]" aria-hidden="true" />
+                  <ImageUp className="h-3.5 w-3.5 text-(--ink-tertiary)" aria-hidden="true" />
                   <span>Upload image</span>
                 </button>
 
                 <button
                   type="submit"
                   disabled={busy || !hasText}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                     hasText && !busy
-                      ? "bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)]"
-                      : "cursor-not-allowed text-[var(--ink-tertiary)]"
+                      ? "bg-(--accent-primary) text-(--accent-ink) hover:bg-(--accent-primary-hover)"
+                      : "cursor-not-allowed text-(--ink-tertiary)"
                   }`}
                 >
                   <span>Apply</span>
@@ -262,13 +262,13 @@ export function ResetTimeline({
       </section>
 
       {/* Reset Schedule Timeline & Horizon Strip */}
-      <section className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-          <h2 className="text-[13px] font-semibold tracking-tight text-[var(--ink-primary)]">
+      <section className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)">
+        <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
+          <h2 className="text-[13px] font-semibold tracking-tight text-(--ink-primary)">
             Upcoming Resets
           </h2>
           <span
-            className="font-mono text-[11px] font-medium tabular-nums text-[var(--ink-tertiary)]"
+            className="font-mono text-[11px] font-medium tabular-nums text-(--ink-tertiary)"
             style={{ fontFamily: "var(--font-mono)" }}
           >
             {upcomingResets.length} active
@@ -279,13 +279,13 @@ export function ResetTimeline({
         {upcomingResets.length > 0 ? (
           <div
             aria-hidden="true"
-            className="border-b border-[var(--border-subtle)] bg-[var(--surface-inset)]/60 px-4 py-3"
+            className="border-b border-(--border-subtle) bg-(--surface-inset)/60 px-4 py-3"
           >
             <div className="relative h-4">
-              <div className="absolute inset-x-0 top-1/2 h-[1px] -translate-y-1/2 bg-[var(--border-strong)]" />
-              <div className="absolute left-0 top-1/2 h-1.5 w-[1px] -translate-y-1/2 bg-[var(--ink-tertiary)]" />
-              <div className="absolute left-1/2 top-1/2 h-1.5 w-[1px] -translate-y-1/2 bg-[var(--border-strong)]" />
-              <div className="absolute right-0 top-1/2 h-1.5 w-[1px] -translate-y-1/2 bg-[var(--ink-tertiary)]" />
+              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-(--border-strong)" />
+              <div className="absolute left-0 top-1/2 h-1.5 w-px -translate-y-1/2 bg-(--ink-tertiary)" />
+              <div className="absolute left-1/2 top-1/2 h-1.5 w-px -translate-y-1/2 bg-(--border-strong)" />
+              <div className="absolute right-0 top-1/2 h-1.5 w-px -translate-y-1/2 bg-(--ink-tertiary)" />
 
               {upcomingResets.map(({ quota, projected, positionPercent }) => {
                 const isSelected =
@@ -302,8 +302,8 @@ export function ResetTimeline({
                     style={{ left: `${positionPercent}%` }}
                     className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform ${
                       isSelected
-                        ? "z-10 h-2.5 w-2.5 scale-110 ring-2 ring-[var(--accent-ring)] ring-offset-2 ring-offset-[var(--surface-card)]"
-                        : "h-2 w-2 ring-2 ring-[var(--surface-card)]"
+                        ? "z-10 h-2.5 w-2.5 scale-110 ring-2 ring-(--accent-ring) ring-offset-2 ring-offset-(--surface-card)"
+                        : "h-2 w-2 ring-2 ring-(--surface-card)"
                     } ${STATUS_DOT_COLOR[projected.status]}`}
                   />
                 );
@@ -311,7 +311,7 @@ export function ResetTimeline({
             </div>
 
             <div
-              className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-[var(--ink-tertiary)]"
+              className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-(--ink-tertiary)"
               style={{ fontFamily: "var(--font-mono)" }}
             >
               <span>Now</span>
@@ -322,12 +322,12 @@ export function ResetTimeline({
         ) : null}
 
         {upcomingResets.length === 0 ? (
-          <div className="px-4 py-7 text-center text-xs leading-relaxed text-[var(--ink-tertiary)]">
+          <div className="px-4 py-7 text-center text-xs leading-relaxed text-(--ink-tertiary)">
             No active timers yet. Paste usage text or a screenshot, or click{" "}
-            <span className="font-medium text-[var(--ink-secondary)]">Hit limit</span> on an account.
+            <span className="font-medium text-(--ink-secondary)">Hit limit</span> on an account.
           </div>
         ) : (
-          <ol className="divide-y divide-[var(--border-subtle)]">
+          <ol className="divide-y divide-(--border-subtle)">
             {upcomingResets.map(({ quota, projected }) => {
               const linkedAccounts = quota.account_ids
                 .map((id) => accountById.get(id))
@@ -352,10 +352,10 @@ export function ResetTimeline({
                         onSelectPasteTarget(primaryAccount.id);
                       }
                     }}
-                    className={`flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ring)] ${
+                    className={`flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent-ring) ${
                       isSelected
-                        ? "bg-[var(--accent-subtle)]"
-                        : "hover:bg-[var(--surface-elevated)]/45"
+                        ? "bg-(--accent-subtle)"
+                        : "hover:bg-(--surface-elevated)/45"
                     }`}
                   >
                     <span
@@ -366,25 +366,25 @@ export function ResetTimeline({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-baseline justify-between gap-2">
                         <span
-                          className="font-mono text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]"
+                          className="font-mono text-[13px] font-semibold tabular-nums text-(--ink-primary)"
                           style={{ fontFamily: "var(--font-mono)" }}
                         >
                           {formatHumanCountdown(projected.remainingMs ?? 0)}
                         </span>
                         <span
-                          className="font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]"
+                          className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)"
                           style={{ fontFamily: "var(--font-mono)" }}
                         >
                           {formatLocalClock(projected.resetsAt)}
                         </span>
                       </div>
 
-                      <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--ink-primary)]">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-(--ink-primary)">
                         {primaryAccount ? (
                           <>
                             <ProviderIcon
                               provider={primaryAccount.provider}
-                              className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+                              className="h-3.5 w-3.5 shrink-0 text-(--ink-secondary)"
                             />
                             <span className="truncate">
                               {primaryAccount.provider} ·{" "}
@@ -405,7 +405,7 @@ export function ResetTimeline({
                       </p>
 
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="truncate text-[var(--ink-secondary)]">
+                        <span className="truncate text-(--ink-secondary)">
                           {quota.name}
                         </span>
                         <span
@@ -415,7 +415,7 @@ export function ResetTimeline({
                           · {formatRemainingPercent(projected.remainingPercent)}
                         </span>
                         {linkedAccounts.length > 1 ? (
-                          <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
+                          <span className="inline-flex items-center gap-1 text-(--accent-text)">
                             <Link2 className="h-3 w-3" aria-hidden="true" />
                             +{linkedAccounts.length - 1}
                           </span>
@@ -499,16 +499,16 @@ export function MobileQuickUpdateBar({
       }}
       className={`rounded-xl border p-2.5 transition-colors xl:hidden ${
         dragActive
-          ? "border-[var(--accent-border)] bg-[var(--accent-subtle)]"
-          : "border-[var(--border-subtle)] bg-[var(--surface-card)]"
+          ? "border-(--accent-border) bg-(--accent-subtle)"
+          : "border-(--border-subtle) bg-(--surface-card)"
       }`}
     >
       <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-        <span className="whitespace-nowrap text-xs font-semibold tracking-tight text-[var(--ink-primary)]">
+        <span className="whitespace-nowrap text-xs font-semibold tracking-tight text-(--ink-primary)">
           Quick Update
         </span>
 
-        <div className="relative min-w-0 max-w-[180px]">
+        <div className="relative min-w-0 max-w-45">
           <label htmlFor="mobile-paste-target-account-select" className="sr-only">
             Account to update
           </label>
@@ -524,7 +524,7 @@ export function MobileQuickUpdateBar({
               }
             }}
             disabled={busy}
-            className="h-9 w-full appearance-none truncate rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-2.5 pr-7 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent-ring)] focus:outline-none disabled:opacity-50"
+            className="h-9 w-full appearance-none truncate rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-2.5 pr-7 text-[11px] font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) focus:border-(--accent-ring) focus:outline-none disabled:opacity-50"
           >
             <option value="">Auto-detect</option>
             {accounts.map((account) => (
@@ -534,7 +534,7 @@ export function MobileQuickUpdateBar({
             ))}
           </select>
           <ChevronDown
-            className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+            className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
             aria-hidden="true"
           />
         </div>
@@ -562,7 +562,7 @@ export function MobileQuickUpdateBar({
           }}
           disabled={busy}
           placeholder="Paste usage text or screenshot…"
-          className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-xs leading-5 text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none disabled:opacity-50"
+          className="w-full resize-none rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 py-2 text-xs leading-5 text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none disabled:opacity-50"
         />
 
         <div className="flex items-center justify-between gap-2">
@@ -589,9 +589,9 @@ export function MobileQuickUpdateBar({
             disabled={busy}
             title="Upload usage screenshot"
             aria-label="Upload usage screenshot"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <ImageUp className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+            <ImageUp className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
             <span>Upload screenshot</span>
           </button>
 
@@ -601,8 +601,8 @@ export function MobileQuickUpdateBar({
             aria-label="Apply pasted usage text"
             className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-4 text-xs font-semibold transition-colors ${
               hasText && !busy
-                ? "bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)]"
-                : "cursor-not-allowed border border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-tertiary)]"
+                ? "bg-(--accent-primary) text-(--accent-ink) hover:bg-(--accent-primary-hover)"
+                : "cursor-not-allowed border border-(--border-subtle) bg-(--surface-inset) text-(--ink-tertiary)"
             }`}
           >
             <span>Apply</span>

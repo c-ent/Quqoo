@@ -225,13 +225,13 @@ export function QuotaModal({
       {tab === "link" && mode === "create" && targetAccount ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className={`${MODAL_BODY_CLASSES} space-y-4`}>
-            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) p-1">
               <button
                 type="button"
                 disabled={busy}
                 aria-pressed={false}
                 onClick={() => setTab("new")}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)]"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:text-(--ink-primary)"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 New limit
@@ -241,9 +241,9 @@ export function QuotaModal({
                 disabled={busy}
                 aria-pressed
                 onClick={() => setTab("link")}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-(--border-strong) bg-(--surface-elevated) px-3 text-xs font-semibold text-(--ink-primary)"
               >
-                <Link2 className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                <Link2 className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                 Share existing ({linkablePools.length})
               </button>
             </div>
@@ -251,20 +251,20 @@ export function QuotaModal({
             {displayError ? (
               <div
                 role="alert"
-                className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+                className="rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3.5 py-2.5 text-xs text-(--status-cooling-ink)"
               >
                 {displayError}
               </div>
             ) : null}
 
             {linkablePools.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-inset)] px-5 py-8 text-center text-xs text-[var(--ink-secondary)]">
+              <div className="rounded-lg border border-dashed border-(--border-strong) bg-(--surface-inset) px-5 py-8 text-center text-xs text-(--ink-secondary)">
                 No other limits available to share yet. Switch to{" "}
-                <span className="font-semibold text-[var(--ink-primary)]">New limit</span> to
+                <span className="font-semibold text-(--ink-primary)">New limit</span> to
                 create one.
               </div>
             ) : (
-              <ul className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
+              <ul className="divide-y divide-(--border-subtle) overflow-hidden rounded-lg border border-(--border-subtle) bg-(--surface-inset)">
                 {linkablePools.map((pool) => {
                   const linkedAccounts = pool.account_ids
                     .map((id) => accountById.get(id))
@@ -277,14 +277,14 @@ export function QuotaModal({
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                          <span className="text-xs font-semibold text-(--ink-primary)">
                             {pool.name}
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                          <span className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)">
                             {pool.type} · {pool.remaining_value}/{pool.max_value}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
+                        <p className="mt-0.5 truncate text-[11px] text-(--ink-secondary)">
                           {linkedAccounts.length > 0
                             ? linkedAccounts
                                 .map(
@@ -300,7 +300,7 @@ export function QuotaModal({
                         type="button"
                         disabled={busy}
                         onClick={() => onLinkExistingQuota(pool.id, targetAccount.id)}
-                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
                       >
                         <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Link
@@ -317,7 +317,7 @@ export function QuotaModal({
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
             >
               Close
             </button>
@@ -331,13 +331,13 @@ export function QuotaModal({
         >
           <div className={`${MODAL_BODY_CLASSES} space-y-5`}>
             {mode === "create" && targetAccount ? (
-              <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) p-1">
                 <button
                   type="button"
                   disabled={busy}
                   aria-pressed
                   onClick={() => setTab("new")}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-(--border-strong) bg-(--surface-elevated) px-3 text-xs font-semibold text-(--ink-primary)"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   New limit
@@ -347,7 +347,7 @@ export function QuotaModal({
                   disabled={busy}
                   aria-pressed={false}
                   onClick={() => setTab("link")}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)]"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:text-(--ink-primary)"
                 >
                   <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Share existing ({linkablePools.length})
@@ -358,15 +358,15 @@ export function QuotaModal({
             {displayError ? (
               <div
                 role="alert"
-                className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+                className="rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3.5 py-2.5 text-xs text-(--status-cooling-ink)"
               >
                 {displayError}
               </div>
             ) : null}
 
             {mode === "edit" && linkedLabelsForEditing.length > 1 ? (
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-3.5 py-2.5 text-xs text-[var(--ink-secondary)]">
-                <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+              <div className="flex items-start gap-2 rounded-lg border border-(--accent-border) bg-(--accent-subtle) px-3.5 py-2.5 text-xs text-(--ink-secondary)">
+                <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--accent-text)" aria-hidden="true" />
                 <span>
                   Shared across {linkedLabelsForEditing.length} accounts (
                   {linkedLabelsForEditing.join(", ")}).
@@ -375,10 +375,10 @@ export function QuotaModal({
             ) : null}
 
             <div className="space-y-2">
-              <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+              <span className="block text-xs font-medium text-(--ink-secondary)">
                 Reset style
               </span>
-              <div className="grid grid-cols-1 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) p-1 sm:grid-cols-3">
                 {QUOTA_TYPES.map((quotaType) => {
                   const meta = TYPE_META[quotaType];
                   const active = type === quotaType;
@@ -390,10 +390,10 @@ export function QuotaModal({
                       disabled={busy}
                       aria-pressed={active}
                       onClick={() => handleTypeSelect(quotaType)}
-                      className={`inline-flex min-h-11 items-center justify-center rounded-md px-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                      className={`inline-flex min-h-11 items-center justify-center rounded-md px-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                         active
-                          ? "border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
-                          : "border border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                          ? "border border-(--border-strong) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                          : "border border-transparent font-medium text-(--ink-secondary) hover:text-(--ink-primary)"
                       }`}
                     >
                       {meta.label}
@@ -401,7 +401,7 @@ export function QuotaModal({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-[var(--ink-tertiary)]">
+              <p className="text-[11px] text-(--ink-tertiary)">
                 {TYPE_META[type].description}
               </p>
             </div>
@@ -409,7 +409,7 @@ export function QuotaModal({
             <div>
               <label
                 htmlFor="quota-name-input"
-                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+                className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
               >
                 Limit name
               </label>
@@ -425,7 +425,7 @@ export function QuotaModal({
                 disabled={busy}
                 maxLength={120}
                 required
-                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+                className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
               />
             </div>
 
@@ -433,9 +433,9 @@ export function QuotaModal({
               <div>
                 <label
                   htmlFor="quota-window-input"
-                  className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+                  className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
                 >
-                  Reset window <span className="font-normal text-[var(--ink-tertiary)]">(minutes)</span>
+                  Reset window <span className="font-normal text-(--ink-tertiary)">(minutes)</span>
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -447,7 +447,7 @@ export function QuotaModal({
                     value={windowMinutes}
                     onChange={(event) => setWindowMinutes(event.target.value)}
                     disabled={busy}
-                    className="min-h-11 w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                    className="min-h-11 w-28 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm tabular-nums text-(--ink-primary) focus:border-(--border-strong) focus:outline-none"
                   />
                   {[
                     { label: "3h · 180m", minutes: "180" },
@@ -464,8 +464,8 @@ export function QuotaModal({
                         onClick={() => setWindowMinutes(preset.minutes)}
                         className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium tabular-nums transition-colors ${
                           active
-                            ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
-                            : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                            ? "border-(--ink-primary) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                            : "border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                         }`}
                       >
                         {preset.label}
@@ -478,10 +478,10 @@ export function QuotaModal({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[var(--ink-secondary)]">Capacity</span>
+                <span className="text-xs font-medium text-(--ink-secondary)">Capacity</span>
                 {livePercentText ? (
                   <span
-                    className="font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]"
+                    className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)"
                     style={{ fontFamily: "var(--font-mono)" }}
                   >
                     {livePercentText} remaining
@@ -493,7 +493,7 @@ export function QuotaModal({
                 <div>
                   <label
                     htmlFor="quota-remaining-input"
-                    className="mb-1 block text-[11px] text-[var(--ink-tertiary)]"
+                    className="mb-1 block text-[11px] text-(--ink-tertiary)"
                   >
                     Remaining
                   </label>
@@ -506,14 +506,14 @@ export function QuotaModal({
                     onChange={(event) => setRemainingValue(event.target.value)}
                     disabled={busy}
                     required
-                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm tabular-nums text-(--ink-primary) focus:border-(--border-strong) focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="quota-max-input"
-                    className="mb-1 block text-[11px] text-[var(--ink-tertiary)]"
+                    className="mb-1 block text-[11px] text-(--ink-tertiary)"
                   >
                     Max limit
                   </label>
@@ -526,7 +526,7 @@ export function QuotaModal({
                     onChange={(event) => setMaxValue(event.target.value)}
                     disabled={busy}
                     required
-                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm tabular-nums text-(--ink-primary) focus:border-(--border-strong) focus:outline-none"
                   />
                 </div>
               </div>
@@ -535,10 +535,10 @@ export function QuotaModal({
             <div>
               <label
                 htmlFor="quota-resets-input"
-                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+                className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
               >
                 Next reset time{" "}
-                <span className="font-normal text-[var(--ink-tertiary)]">(optional, local time)</span>
+                <span className="font-normal text-(--ink-tertiary)">(optional, local time)</span>
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -547,14 +547,14 @@ export function QuotaModal({
                   value={resetsAtLocal}
                   onChange={(event) => setResetsAtLocal(event.target.value)}
                   disabled={busy}
-                  className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  className="min-h-11 flex-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm tabular-nums text-(--ink-primary) focus:border-(--border-strong) focus:outline-none"
                 />
                 {resetsAtLocal ? (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => setResetsAtLocal("")}
-                    className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    className="inline-flex min-h-11 items-center rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary)"
                   >
                     Clear
                   </button>
@@ -563,12 +563,12 @@ export function QuotaModal({
             </div>
 
             {mode === "create" && otherAccounts.length > 0 ? (
-              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
-                <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+              <div className="space-y-2 border-t border-(--border-subtle) pt-4">
+                <span className="block text-xs font-medium text-(--ink-secondary)">
                   Share with other accounts{" "}
-                  <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+                  <span className="font-normal text-(--ink-tertiary)">(optional)</span>
                 </span>
-                <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
+                <div className="max-h-36 divide-y divide-(--border-subtle) overflow-y-auto rounded-lg border border-(--border-subtle) bg-(--surface-inset)">
                   {otherAccounts.map((account) => {
                     const checked = extraAccountIds.includes(account.id);
                     return (
@@ -576,8 +576,8 @@ export function QuotaModal({
                         key={account.id}
                         className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
                           checked
-                            ? "bg-[var(--surface-elevated)]"
-                            : "hover:bg-[var(--surface-elevated)]/50"
+                            ? "bg-(--surface-elevated)"
+                            : "hover:bg-(--surface-elevated)/50"
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
@@ -586,13 +586,13 @@ export function QuotaModal({
                             checked={checked}
                             disabled={busy}
                             onChange={() => toggleExtraAccount(account.id)}
-                            className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
+                            className="h-4 w-4 shrink-0 accent-(--accent-text)"
                           />
-                          <span className="truncate font-medium text-[var(--ink-primary)]">
+                          <span className="truncate font-medium text-(--ink-primary)">
                             {resolveAccountDisplay(account, hideEmails).inlineLabel}
                           </span>
                         </span>
-                        <span className="shrink-0 text-[11px] text-[var(--ink-tertiary)]">
+                        <span className="shrink-0 text-[11px] text-(--ink-tertiary)">
                           {account.provider}
                         </span>
                       </label>
@@ -608,14 +608,14 @@ export function QuotaModal({
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
             >
               {busy
                 ? "Saving..."

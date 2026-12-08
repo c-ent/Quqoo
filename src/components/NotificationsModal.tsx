@@ -37,23 +37,23 @@ function getPermissionBadge(permission: BrowserNotificationPermissionState): {
     case "granted":
       return {
         label: "Granted",
-        className: "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]",
+        className: "bg-(--status-available-bg) text-(--status-available-ink)",
       };
     case "denied":
       return {
         label: "Blocked in browser",
-        className: "bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]",
+        className: "bg-(--status-cooling-bg) text-(--status-cooling-ink)",
       };
     case "default":
       return {
         label: "Permission needed",
-        className: "bg-[var(--status-low-bg)] text-[var(--status-low-ink)]",
+        className: "bg-(--status-low-bg) text-(--status-low-ink)",
       };
     default:
       return {
         label: "Unsupported",
         className:
-          "border border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)]",
+          "border border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary)",
       };
   }
 }
@@ -225,9 +225,9 @@ export function NotificationsModal({
                   type="checkbox"
                   checked={browserEnabled}
                   onChange={(event) => void handleBrowserToggle(event.target.checked)}
-                  className="h-4 w-4 accent-[var(--accent-text)]"
+                  className="h-4 w-4 accent-(--accent-text)"
                 />
-                <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                <span className="text-xs font-semibold text-(--ink-primary)">
                   Browser notifications
                 </span>
               </label>
@@ -239,7 +239,7 @@ export function NotificationsModal({
               </span>
             </div>
 
-            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+            <p className="text-xs leading-relaxed text-(--ink-secondary)">
               Shows a desktop notification when a Cooling Down limit resets while the dashboard is
               open.
             </p>
@@ -248,22 +248,22 @@ export function NotificationsModal({
               <button
                 type="button"
                 onClick={() => void handleRequestPermission()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--border-strong)"
               >
-                <Bell className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                <Bell className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                 Allow browser notifications
               </button>
             ) : null}
 
             {permission === "denied" ? (
-              <p className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3 py-2 text-xs text-[var(--status-cooling-ink)]">
+              <p className="rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3 py-2 text-xs text-(--status-cooling-ink)">
                 Notifications are blocked in your browser settings. Re-enable them in site
                 permissions or use a webhook below.
               </p>
             ) : null}
           </section>
 
-          <section className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+          <section className="space-y-3 border-t border-(--border-subtle) pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5">
                 <input
@@ -274,15 +274,15 @@ export function NotificationsModal({
                     setValidationError(null);
                     setTestFeedback(null);
                   }}
-                  className="h-4 w-4 accent-[var(--accent-text)]"
+                  className="h-4 w-4 accent-(--accent-text)"
                 />
-                <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                <span className="text-xs font-semibold text-(--ink-primary)">
                   Outbound webhook
                 </span>
               </label>
 
               {webhookCheck?.valid ? (
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
+                <span className="rounded-full border border-(--border-subtle) bg-(--surface-inset) px-2 py-0.5 text-[11px] font-medium text-(--accent-text)">
                   {PROVIDER_LABELS[webhookCheck.provider]}
                 </span>
               ) : null}
@@ -291,7 +291,7 @@ export function NotificationsModal({
             <div>
               <label
                 htmlFor="reset-webhook-url"
-                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+                className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
               >
                 Webhook URL
               </label>
@@ -305,11 +305,11 @@ export function NotificationsModal({
                   setTestFeedback(null);
                 }}
                 placeholder="https://discord.com/api/webhooks/..."
-                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+                className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
               />
-              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-tertiary)]">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-(--ink-tertiary)">
                 Supports Discord webhooks, Telegram Bot API{" "}
-                <code className="font-mono text-[var(--ink-secondary)]">
+                <code className="font-mono text-(--ink-secondary)">
                   https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage?chat_id=&lt;ID&gt;
                 </code>
                 , or any JSON endpoint. Stored in this browser only.
@@ -320,7 +320,7 @@ export function NotificationsModal({
           {validationError ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+              className="flex items-start gap-2 rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3.5 py-2.5 text-xs text-(--status-cooling-ink)"
             >
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{validationError}</span>
@@ -332,10 +332,10 @@ export function NotificationsModal({
               role="status"
               className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
                 testFeedback.tone === "error"
-                  ? "border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]"
+                  ? "border-(--status-cooling-border) bg-(--status-cooling-bg) text-(--status-cooling-ink)"
                   : testFeedback.tone === "warning"
-                    ? "border-[var(--status-low-border)] bg-[var(--status-low-bg)] text-[var(--status-low-ink)]"
-                    : "border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
+                    ? "border-(--status-low-border) bg-(--status-low-bg) text-(--status-low-ink)"
+                    : "border-(--status-available-border) bg-(--status-available-bg) text-(--status-available-ink)"
               }`}
             >
               {testFeedback.tone === "success" ? (
@@ -353,9 +353,9 @@ export function NotificationsModal({
             type="button"
             onClick={() => void handleSendTest()}
             disabled={testBusy}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-3.5 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
           >
-            <Send className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+            <Send className="h-3.5 w-3.5 text-(--ink-secondary)" aria-hidden="true" />
             <span>{testBusy ? "Sending..." : "Send test"}</span>
           </button>
 
@@ -364,14 +364,14 @@ export function NotificationsModal({
               type="button"
               onClick={onClose}
               disabled={testBusy}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={testBusy}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
             >
               Save alerts
             </button>

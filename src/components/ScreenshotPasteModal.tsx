@@ -141,10 +141,10 @@ export function ScreenshotPasteModal({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`overflow-hidden rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] focus-within:border-[var(--border-strong)] ${
+            className={`overflow-hidden rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) focus-within:border-(--border-strong) ${
               dragActive
-                ? "border-dashed border-[var(--accent-border)] bg-[var(--accent-subtle)]"
-                : "border-[var(--border-subtle)] bg-[var(--surface-inset)]"
+                ? "border-dashed border-(--accent-border) bg-(--accent-subtle)"
+                : "border-(--border-subtle) bg-(--surface-inset)"
             }`}
           >
             <label htmlFor="modal-usage-text-input" className="sr-only">
@@ -176,7 +176,7 @@ export function ScreenshotPasteModal({
                   ? "Drop screenshot to parse…"
                   : "Paste usage text (e.g. 75% used · Resets in 3h 20m), or drop an image…"
               }
-              className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-2 text-xs leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:outline-none disabled:opacity-50"
+              className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-2 text-xs leading-relaxed text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:outline-none disabled:opacity-50"
             />
 
             <input
@@ -195,14 +195,14 @@ export function ScreenshotPasteModal({
               }}
             />
 
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/80 px-2 py-1.5">
+            <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle)/80 px-2 py-1.5">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={busy}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-(--ink-secondary) transition-colors hover:bg-(--surface-elevated) hover:text-(--ink-primary) disabled:opacity-50"
               >
-                <ImageUp className="h-3.5 w-3.5 text-[var(--ink-tertiary)]" aria-hidden="true" />
+                <ImageUp className="h-3.5 w-3.5 text-(--ink-tertiary)" aria-hidden="true" />
                 <span>Upload image</span>
               </button>
 
@@ -211,8 +211,8 @@ export function ScreenshotPasteModal({
                 disabled={busy || !hasText}
                 className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition-colors ${
                   hasText && !busy
-                    ? "bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)]"
-                    : "cursor-not-allowed text-[var(--ink-tertiary)]"
+                    ? "bg-(--accent-primary) text-(--accent-ink) hover:bg-(--accent-primary-hover)"
+                    : "cursor-not-allowed text-(--ink-tertiary)"
                 }`}
               >
                 <span>Apply</span>
@@ -222,10 +222,10 @@ export function ScreenshotPasteModal({
           </div>
         </form>
 
-        <p className="text-[11px] leading-relaxed text-[var(--ink-tertiary)]">
+        <p className="text-[11px] leading-relaxed text-(--ink-tertiary)">
           Press{" "}
           <kbd
-            className="rounded border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-1 py-0.5 font-mono text-[10px] text-[var(--ink-secondary)]"
+            className="rounded border border-(--border-subtle) bg-(--surface-inset) px-1 py-0.5 font-mono text-[10px] text-(--ink-secondary)"
             style={{ fontFamily: "var(--font-mono)" }}
           >
             Ctrl+V
@@ -236,7 +236,7 @@ export function ScreenshotPasteModal({
         {pasteFeedback ? (
           <div
             role="status"
-            className="rounded-lg border border-[var(--status-low-border)] bg-[var(--status-low-bg)] px-3 py-2 text-xs text-[var(--status-low-ink)]"
+            className="rounded-lg border border-(--status-low-border) bg-(--status-low-bg) px-3 py-2 text-xs text-(--status-low-ink)"
           >
             {pasteFeedback}
           </div>

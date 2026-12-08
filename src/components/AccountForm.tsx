@@ -190,7 +190,7 @@ export function AccountForm({
         {mode === "create" ? (
           <div
             aria-label="Account setup steps"
-            className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5"
+            className="grid grid-cols-3 gap-2 rounded-xl border border-(--border-subtle) bg-(--surface-inset) p-1.5"
           >
             {(
               [
@@ -214,19 +214,19 @@ export function AccountForm({
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
                     isCurrent
-                      ? "bg-[var(--surface-card)] text-[var(--ink-primary)] shadow-sm"
+                      ? "bg-(--surface-card) text-(--ink-primary) shadow-sm"
                       : isDone
-                        ? "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                        : "cursor-default text-[var(--ink-tertiary)]"
+                        ? "text-(--ink-secondary) hover:text-(--ink-primary)"
+                        : "cursor-default text-(--ink-tertiary)"
                   }`}
                 >
                   <span
                     className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] ${
                       isCurrent
-                        ? "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
+                        ? "bg-(--accent-subtle) text-(--accent-text)"
                         : isDone
-                          ? "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
-                          : "bg-[var(--surface-elevated)] text-[var(--ink-tertiary)]"
+                          ? "bg-(--status-available-bg) text-(--status-available-ink)"
+                          : "bg-(--surface-elevated) text-(--ink-tertiary)"
                     }`}
                   >
                     {isDone ? <Check className="h-2.5 w-2.5" aria-hidden="true" /> : item.id}
@@ -241,7 +241,7 @@ export function AccountForm({
         {displayError ? (
           <div
             role="alert"
-            className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+            className="rounded-lg border border-(--status-cooling-border) bg-(--status-cooling-bg) px-3.5 py-2.5 text-xs text-(--status-cooling-ink)"
           >
             {displayError}
           </div>
@@ -250,7 +250,7 @@ export function AccountForm({
         {mode === "edit" || step === 1 ? (
           <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--ink-secondary)]">Provider</span>
+            <span className="text-xs font-medium text-(--ink-secondary)">Provider</span>
             <button
               type="button"
               disabled={busy}
@@ -260,8 +260,8 @@ export function AccountForm({
               }
               className={`inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium transition-colors ${
                 isCustomProvider
-                  ? "text-[var(--ink-primary)] underline underline-offset-4"
-                  : "text-[var(--accent-text)] hover:text-[var(--ink-primary)]"
+                  ? "text-(--ink-primary) underline underline-offset-4"
+                  : "text-(--accent-text) hover:text-(--ink-primary)"
               }`}
             >
               {isCustomProvider ? "Use preset" : "Custom provider"}
@@ -282,7 +282,7 @@ export function AccountForm({
                 disabled={busy}
                 maxLength={100}
                 required
-                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+                className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3.5 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
               />
             </div>
           ) : (
@@ -296,15 +296,15 @@ export function AccountForm({
                     disabled={busy}
                     aria-pressed={active}
                     onClick={() => setSelectedPreset(preset)}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                       active
-                        ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                        ? "border-(--ink-primary) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                        : "border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                     }`}
                   >
                     <ProviderIcon
                       provider={preset}
-                      className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]"
+                      className="h-4 w-4 shrink-0 text-(--ink-secondary)"
                     />
                     <span className="truncate">{preset}</span>
                   </button>
@@ -321,7 +321,7 @@ export function AccountForm({
           <div>
             <label
               htmlFor="account-label-input"
-              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+              className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
             >
               Name or email
             </label>
@@ -334,17 +334,17 @@ export function AccountForm({
               disabled={busy}
               maxLength={120}
               required
-              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="profile-hint-input"
-              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+              className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
             >
               Alias or profile hint{" "}
-              <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+              <span className="font-normal text-(--ink-tertiary)">(optional)</span>
             </label>
             <input
               id="profile-hint-input"
@@ -354,7 +354,7 @@ export function AccountForm({
               placeholder="e.g. Main, Chrome: Work, or email"
               disabled={busy}
               maxLength={240}
-              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
             />
           </div>
         </div>
@@ -362,9 +362,9 @@ export function AccountForm({
         <div>
           <label
             htmlFor="account-notes-input"
-            className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+            className="mb-1.5 block text-xs font-medium text-(--ink-secondary)"
           >
-            Notes <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+            Notes <span className="font-normal text-(--ink-tertiary)">(optional)</span>
           </label>
           <textarea
             id="account-notes-input"
@@ -374,15 +374,15 @@ export function AccountForm({
             disabled={busy}
             maxLength={1000}
             rows={2}
-            className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+            className="w-full resize-none rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 py-2 text-sm text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
           />
             </div>
           </div>
         ) : null}
 
         {mode === "create" && step === 3 && selectedPoolIds.length === 0 ? (
-          <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
-            <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+          <div className="space-y-2.5 border-t border-(--border-subtle) pt-4">
+            <span className="block text-xs font-medium text-(--ink-secondary)">
               Starting limit
             </span>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -421,23 +421,23 @@ export function AccountForm({
                     disabled={busy}
                     aria-pressed={active}
                     onClick={() => setStarterChoice(option.id)}
-                    className={`flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                    className={`flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                       active
-                        ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                        ? "border-(--ink-primary) bg-(--surface-elevated) text-(--ink-primary)"
+                        : "border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                     }`}
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-xs font-medium text-[var(--ink-primary)]">
+                      <span className="block truncate text-xs font-medium text-(--ink-primary)">
                         {option.title}
                       </span>
-                      <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
+                      <span className="block truncate text-[11px] text-(--ink-tertiary)">
                         {option.subtitle}
                       </span>
                     </span>
                     {active ? (
                       <Check
-                        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]"
+                        className="h-3.5 w-3.5 shrink-0 text-(--accent-text)"
                         aria-hidden="true"
                       />
                     ) : null}
@@ -449,25 +449,25 @@ export function AccountForm({
         ) : null}
 
         {mode === "create" && step === 3 && availablePools.length > 0 ? (
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
+          <div className="space-y-2 border-t border-(--border-subtle) pt-4">
             <button
               type="button"
               onClick={() => setShowExistingPools((prev) => !prev)}
               aria-expanded={showExistingPools}
-              className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]/60"
+              className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 py-2 text-left text-xs transition-colors hover:border-(--border-strong) hover:bg-(--surface-elevated)/60"
             >
-              <span className="font-medium text-[var(--ink-secondary)]">
+              <span className="font-medium text-(--ink-secondary)">
                 Share an existing limit{" "}
-                <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+                <span className="font-normal text-(--ink-tertiary)">(optional)</span>
               </span>
               <span className="flex items-center gap-2">
                 {selectedPoolIds.length > 0 ? (
-                  <span className="font-mono text-[11px] tabular-nums text-[var(--accent-text)]">
+                  <span className="font-mono text-[11px] tabular-nums text-(--accent-text)">
                     {selectedPoolIds.length} linked
                   </span>
                 ) : null}
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-[var(--ink-tertiary)] transition-transform ${
+                  className={`h-3.5 w-3.5 text-(--ink-tertiary) transition-transform ${
                     showExistingPools ? "rotate-180" : ""
                   }`}
                   aria-hidden="true"
@@ -475,7 +475,7 @@ export function AccountForm({
               </span>
             </button>
             {showExistingPools ? (
-              <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
+              <div className="max-h-36 divide-y divide-(--border-subtle) overflow-y-auto rounded-lg border border-(--border-subtle) bg-(--surface-inset)">
                 {availablePools.map((pool) => {
                   const checked = selectedPoolIds.includes(pool.id);
                   const linkedLabels = pool.account_ids
@@ -487,8 +487,8 @@ export function AccountForm({
                       key={pool.id}
                       className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
                         checked
-                          ? "bg-[var(--surface-elevated)]"
-                          : "hover:bg-[var(--surface-elevated)]/50"
+                          ? "bg-(--surface-elevated)"
+                          : "hover:bg-(--surface-elevated)/50"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -497,20 +497,20 @@ export function AccountForm({
                           checked={checked}
                           disabled={busy}
                           onChange={() => togglePoolId(pool.id)}
-                          className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
+                          className="h-4 w-4 shrink-0 accent-(--accent-text)"
                         />
                         <span className="min-w-0">
-                          <span className="block truncate font-medium text-[var(--ink-primary)]">
+                          <span className="block truncate font-medium text-(--ink-primary)">
                             {pool.name}
                           </span>
                           {linkedLabels.length > 0 ? (
-                            <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
+                            <span className="block truncate text-[11px] text-(--ink-tertiary)">
                               {linkedLabels.join(", ")}
                             </span>
                           ) : null}
                         </span>
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                      <span className="shrink-0 font-mono text-[11px] tabular-nums text-(--ink-tertiary)">
                         {pool.remaining_value}/{pool.max_value}
                       </span>
                     </label>
@@ -528,7 +528,7 @@ export function AccountForm({
             type="button"
             onClick={handlePrevStep}
             disabled={busy}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Prev
@@ -538,7 +538,7 @@ export function AccountForm({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
           >
             Cancel
           </button>
@@ -552,7 +552,7 @@ export function AccountForm({
               handleNextStep();
             }}
             disabled={busy}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
           >
             Next
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -562,7 +562,7 @@ export function AccountForm({
             key="submit-account-btn"
             type="submit"
             disabled={busy}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
           >
             {busy
               ? mode === "create"

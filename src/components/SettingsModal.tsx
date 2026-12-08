@@ -179,24 +179,24 @@ export function SettingsModal({
       maxWidthClass="max-w-lg"
     >
       <div className={`${MODAL_BODY_CLASSES} space-y-4`}>
-        <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+        <div className="divide-y divide-(--border-subtle) rounded-xl border border-(--border-subtle) bg-(--surface-elevated)">
           <button
             type="button"
             onClick={() => setHideEmailsPreference(!hideEmails)}
             aria-pressed={hideEmails}
-            className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--surface-card)]/60"
+            className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--surface-card)/60"
           >
             <span className="flex items-center gap-3">
               {hideEmails ? (
-                <EyeOff className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+                <EyeOff className="h-4 w-4 text-(--accent-text)" aria-hidden="true" />
               ) : (
-                <Eye className="h-4 w-4 text-[var(--ink-tertiary)]" aria-hidden="true" />
+                <Eye className="h-4 w-4 text-(--ink-tertiary)" aria-hidden="true" />
               )}
               <span>
-                <span className="block text-xs font-medium text-[var(--ink-primary)]">
+                <span className="block text-xs font-medium text-(--ink-primary)">
                   Hide emails
                 </span>
-                <span className="block text-[11px] text-[var(--ink-tertiary)]">
+                <span className="block text-[11px] text-(--ink-tertiary)">
                   Mask email addresses across cards and history
                 </span>
               </span>
@@ -204,8 +204,8 @@ export function SettingsModal({
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                 hideEmails
-                  ? "bg-[var(--accent-subtle)] text-[var(--accent-text)]"
-                  : "bg-[var(--surface-card)] text-[var(--ink-tertiary)]"
+                  ? "bg-(--accent-subtle) text-(--accent-text)"
+                  : "bg-(--surface-card) text-(--ink-tertiary)"
               }`}
             >
               {hideEmails ? "On" : "Off"}
@@ -219,19 +219,19 @@ export function SettingsModal({
                 onClose();
                 onOpenAlerts();
               }}
-              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--surface-card)]/60"
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--surface-card)/60"
             >
               <span className="flex items-center gap-3">
                 {alertsEnabled ? (
-                  <BellRing className="h-4 w-4 text-[var(--status-available)]" aria-hidden="true" />
+                  <BellRing className="h-4 w-4 text-(--status-available)" aria-hidden="true" />
                 ) : (
-                  <Bell className="h-4 w-4 text-[var(--ink-tertiary)]" aria-hidden="true" />
+                  <Bell className="h-4 w-4 text-(--ink-tertiary)" aria-hidden="true" />
                 )}
                 <span>
-                  <span className="block text-xs font-medium text-[var(--ink-primary)]">
+                  <span className="block text-xs font-medium text-(--ink-primary)">
                     Reset Alerts
                   </span>
-                  <span className="block text-[11px] text-[var(--ink-tertiary)]">
+                  <span className="block text-[11px] text-(--ink-tertiary)">
                     Browser notifications and Discord/Telegram webhooks
                   </span>
                 </span>
@@ -239,8 +239,8 @@ export function SettingsModal({
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                   alertsEnabled
-                    ? "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
-                    : "bg-[var(--surface-card)] text-[var(--ink-tertiary)]"
+                    ? "bg-(--status-available-bg) text-(--status-available-ink)"
+                    : "bg-(--surface-card) text-(--ink-tertiary)"
                 }`}
               >
                 {alertsEnabled ? "On" : "Off"}
@@ -251,24 +251,24 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--surface-card)]/60"
+            className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-(--surface-card)/60"
           >
             <span className="flex items-center gap-3">
               {theme === "dark" ? (
-                <Moon className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+                <Moon className="h-4 w-4 text-(--accent-text)" aria-hidden="true" />
               ) : (
-                <Sun className="h-4 w-4 text-[var(--status-low)]" aria-hidden="true" />
+                <Sun className="h-4 w-4 text-(--status-low)" aria-hidden="true" />
               )}
               <span>
-                <span className="block text-xs font-medium text-[var(--ink-primary)]">
+                <span className="block text-xs font-medium text-(--ink-primary)">
                   Appearance
                 </span>
-                <span className="block text-[11px] text-[var(--ink-tertiary)]">
+                <span className="block text-[11px] text-(--ink-tertiary)">
                   Switch between dark and light studio theme
                 </span>
               </span>
             </span>
-            <span className="rounded-md bg-[var(--surface-card)] px-2.5 py-0.5 text-[11px] font-medium capitalize text-[var(--ink-secondary)]">
+            <span className="rounded-md bg-(--surface-card) px-2.5 py-0.5 text-[11px] font-medium capitalize text-(--ink-secondary)">
               {theme}
             </span>
           </button>
@@ -276,10 +276,10 @@ export function SettingsModal({
 
         {user ? (
           <>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
+            <div className="rounded-xl border border-(--border-subtle) bg-(--surface-elevated) p-4">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-primary)]">
-                  <KeyRound className="h-4 w-4 text-[var(--ink-secondary)]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-(--ink-primary)">
+                  <KeyRound className="h-4 w-4 text-(--ink-secondary)" />
                   Screenshot Parsing (Gemini BYOK)
                 </span>
                 {user.hasGeminiKey ? (
@@ -287,12 +287,12 @@ export function SettingsModal({
                     Key saved
                   </span>
                 ) : user.isOwner ? (
-                  <span className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)]">
+                  <span className="rounded-full border border-(--accent-border) bg-(--accent-subtle) px-2 py-0.5 text-[11px] font-medium text-(--accent-text)">
                     Owner
                   </span>
                 ) : null}
               </div>
-              <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">{visionStatus}</p>
+              <p className="mb-3 text-[11px] text-(--ink-secondary)">{visionStatus}</p>
 
               <form onSubmit={handleSaveGeminiKey} className="flex flex-col gap-2 sm:flex-row">
                 <input
@@ -304,12 +304,12 @@ export function SettingsModal({
                       ? "Enter new key to replace..."
                       : "Paste your Gemini API key (AIza...)"
                   }
-                  className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  className="flex-1 rounded-xl border border-(--border-subtle) bg-(--surface-inset) px-3 py-2 text-xs text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--border-strong) focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={saving || !geminiKeyInput.trim()}
-                  className="rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                  className="rounded-xl bg-(--accent-primary) px-3.5 py-2 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-primary-hover) disabled:opacity-50"
                 >
                   {saving ? "Saving..." : "Save key"}
                 </button>
@@ -328,22 +328,22 @@ export function SettingsModal({
               ) : null}
             </div>
 
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
-              <div className="mb-1 text-xs font-medium text-[var(--ink-primary)]">
+            <div className="rounded-xl border border-(--border-subtle) bg-(--surface-elevated) p-4">
+              <div className="mb-1 text-xs font-medium text-(--ink-primary)">
                 Personal Webhook Token
               </div>
-              <p className="mb-3 text-[11px] text-[var(--ink-secondary)]">
+              <p className="mb-3 text-[11px] text-(--ink-secondary)">
                 Use as <code className="font-mono">Authorization: Bearer ...</code> when pushing
                 updates to <code className="font-mono">POST /api/usage</code>.
               </p>
               <div className="flex items-center gap-2">
-                <code className="flex-1 truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 font-mono text-xs text-[var(--ink-secondary)]">
+                <code className="flex-1 truncate rounded-xl border border-(--border-subtle) bg-(--surface-inset) px-3 py-2 font-mono text-xs text-(--ink-secondary)">
                   {user.apiToken}
                 </code>
                 <button
                   type="button"
                   onClick={handleCopyToken}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-elevated)]"
+                  className="inline-flex items-center gap-1 rounded-xl border border-(--border-subtle) bg-(--surface-card) px-3 py-2 text-xs font-medium text-(--ink-primary) hover:bg-(--surface-elevated)"
                 >
                   {copiedToken ? (
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -357,7 +357,7 @@ export function SettingsModal({
                   onClick={handleRotateToken}
                   disabled={rotatingToken}
                   title="Rotate webhook token"
-                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-(--border-subtle) bg-(--surface-card) px-3 py-2 text-xs font-medium text-(--ink-secondary) hover:text-(--ink-primary) disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${rotatingToken ? "animate-spin" : ""}`} />
                 </button>

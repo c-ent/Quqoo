@@ -543,16 +543,16 @@ export function ParseConfirmToast({
     (confidenceAssessment.editModeByDefault || parsed?.confidence === "medium");
 
   const borderClass = isErrorTone
-    ? "border-[var(--status-cooling-border)]"
+    ? "border-(--status-cooling-border)"
     : isWarningTone
-      ? "border-[var(--status-low-border)]"
-      : "border-[var(--status-available-border)]";
+      ? "border-(--status-low-border)"
+      : "border-(--status-available-border)";
 
   const badgeClass = isErrorTone
-    ? "border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]"
+    ? "border border-(--status-cooling-border) bg-(--status-cooling-bg) text-(--status-cooling-ink)"
     : isWarningTone
-      ? "border border-[var(--status-low-border)] bg-[var(--status-low-bg)] text-[var(--status-low-ink)]"
-      : "border border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-ink)]";
+      ? "border border-(--status-low-border) bg-(--status-low-bg) text-(--status-low-ink)"
+      : "border border-(--status-available-border) bg-(--status-available-bg) text-(--status-available-ink)";
 
   const badgeText = parseError
     ? (parseError.code ?? "PARSE FAILED").replace(/_/g, " ")
@@ -591,7 +591,7 @@ export function ParseConfirmToast({
       <div className="space-y-1.5">
         <label
           htmlFor="parse-new-account-provider"
-          className="block text-[11px] font-medium text-[var(--ink-secondary)]"
+          className="block text-[11px] font-medium text-(--ink-secondary)"
         >
           AI tool / provider
         </label>
@@ -601,7 +601,7 @@ export function ParseConfirmToast({
             value={newAccountPreset}
             onChange={(event) => setNewAccountPreset(event.target.value)}
             disabled={busy}
-            className="min-h-11 w-full appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-8 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+            className="min-h-11 w-full appearance-none rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-3 pr-8 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none disabled:opacity-50"
           >
             {PROVIDER_PRESETS.map((preset) => (
               <option key={preset} value={preset}>
@@ -611,7 +611,7 @@ export function ParseConfirmToast({
             <option value={CUSTOM_PROVIDER_VALUE}>Custom provider...</option>
           </select>
           <ChevronDown
-            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
             aria-hidden="true"
           />
         </div>
@@ -628,7 +628,7 @@ export function ParseConfirmToast({
               disabled={busy}
               maxLength={100}
               placeholder="e.g. Perplexity, Windsurf, Poe"
-              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none disabled:opacity-50"
             />
           </div>
         ) : null}
@@ -637,7 +637,7 @@ export function ParseConfirmToast({
       <div>
         <label
           htmlFor="parse-new-account-label"
-          className="mb-1.5 block text-[11px] font-medium text-[var(--ink-secondary)]"
+          className="mb-1.5 block text-[11px] font-medium text-(--ink-secondary)"
         >
           Name or email
         </label>
@@ -648,7 +648,7 @@ export function ParseConfirmToast({
           onChange={(event) => setNewAccountLabel(event.target.value)}
           disabled={busy}
           placeholder="e.g. name@gmail.com, Personal"
-          className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+          className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-3 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none disabled:opacity-50"
         />
       </div>
     </div>
@@ -661,8 +661,8 @@ export function ParseConfirmToast({
       aria-labelledby="parse-confirm-toast-title"
       aria-live="polite"
       style={{ boxShadow: "var(--shadow-popover)" }}
-      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-xl border bg-[var(--surface-card)] p-4 text-xs sm:left-auto sm:right-4 sm:w-full sm:p-5 ${
-        isMultiOrCreateFlow ? "sm:max-w-[600px]" : "sm:max-w-lg"
+      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-xl border bg-(--surface-card) p-4 text-xs sm:left-auto sm:right-4 sm:w-full sm:p-5 ${
+        isMultiOrCreateFlow ? "sm:max-w-150" : "sm:max-w-lg"
       } ${borderClass}`}
     >
       <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden" noValidate>
@@ -672,14 +672,14 @@ export function ParseConfirmToast({
               <AlertTriangle
                 className={`mt-0.5 h-4 w-4 shrink-0 ${
                   isErrorTone
-                    ? "text-[var(--status-cooling)]"
-                    : "text-[var(--status-low)]"
+                    ? "text-(--status-cooling)"
+                    : "text-(--status-low)"
                 }`}
                 aria-hidden="true"
               />
             ) : (
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-available)]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-(--status-available)"
                 aria-hidden="true"
               />
             )}
@@ -688,7 +688,7 @@ export function ParseConfirmToast({
               <div className="flex flex-wrap items-center gap-2">
                 <h2
                   id="parse-confirm-toast-title"
-                  className="text-sm font-semibold text-[var(--ink-primary)]"
+                  className="text-sm font-semibold text-(--ink-primary)"
                 >
                   {step === 1
                     ? "Where do you want to save this data?"
@@ -711,9 +711,9 @@ export function ParseConfirmToast({
                 </span>
               </div>
 
-              <p className="truncate text-[11px] text-[var(--ink-secondary)]">
+              <p className="truncate text-[11px] text-(--ink-secondary)">
                 Updating:{" "}
-                <span className="font-medium text-[var(--ink-primary)]">
+                <span className="font-medium text-(--ink-primary)">
                   {isCreatingAccount
                     ? `${newAccountProvider} · ${redactEmailText(newAccountLabel, hideEmails) ?? newAccountLabel}`
                     : effectiveAccount
@@ -734,9 +734,9 @@ export function ParseConfirmToast({
                 onClick={() => setIsEditing((prev) => !prev)}
                 aria-pressed={isEditing}
                 aria-label={isEditing ? "Switch to summary view" : "Edit parsed fields"}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-border) disabled:opacity-50"
               >
-                <Pencil className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                <Pencil className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                 {isEditing ? "Preview" : "Edit"}
               </button>
             ) : null}
@@ -746,7 +746,7 @@ export function ParseConfirmToast({
               onClick={onCancel}
               disabled={busy}
               aria-label="Cancel and dismiss screenshot confirmation"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--ink-tertiary)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-(--ink-tertiary) transition-colors hover:bg-(--surface-elevated) hover:text-(--ink-primary) disabled:opacity-50"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -760,8 +760,8 @@ export function ParseConfirmToast({
             role="alert"
             className={`rounded-lg border px-3 py-2 text-xs ${
               isErrorTone || validationError || serverError
-                ? "border-[var(--status-cooling)] bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]"
-                : "border-[var(--status-low)] bg-[var(--status-low-bg)] text-[var(--status-low-ink)]"
+                ? "border-(--status-cooling) bg-(--status-cooling-bg) text-(--status-cooling-ink)"
+                : "border-(--status-low) bg-(--status-low-bg) text-(--status-low-ink)"
             }`}
           >
             {displayBannerError}
@@ -770,8 +770,8 @@ export function ParseConfirmToast({
 
         {step === 1 ? (
           accounts.length === 0 && !onCreateAccountAndConfirm ? (
-            <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
-              <p className="text-xs text-[var(--ink-secondary)]">
+            <div className="space-y-3 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) p-3">
+              <p className="text-xs text-(--ink-secondary)">
                 {parsed
                   ? `Detected ${parsed.provider ?? "usage"} (${parsed.meter_type ?? "limit"}). Add an account first to save this update.`
                   : "Add an account first to track your AI quota limits."}
@@ -781,7 +781,7 @@ export function ParseConfirmToast({
                   type="button"
                   onClick={onAddAccount}
                   disabled={busy}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add account
@@ -791,10 +791,10 @@ export function ParseConfirmToast({
           ) : (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                <span className="text-[11px] font-medium text-(--ink-secondary)">
                   Step 1 of 2 · Choose account
                 </span>
-                <span className="text-[11px] text-[var(--ink-tertiary)]">
+                <span className="text-[11px] text-(--ink-tertiary)">
                   {MATCH_REASON_LABEL[accountMatch.reason]}
                 </span>
               </div>
@@ -812,20 +812,20 @@ export function ParseConfirmToast({
                       aria-pressed={selected}
                       className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors ${
                         selected
-                          ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                          : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                          ? "border-(--ink-primary) bg-(--surface-elevated) text-(--ink-primary)"
+                          : "border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <ProviderIcon
                           provider={acc.provider}
-                          className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]"
+                          className="h-4 w-4 shrink-0 text-(--ink-secondary)"
                         />
                         <span className="min-w-0">
-                          <span className="block truncate text-xs font-medium text-[var(--ink-primary)]">
+                          <span className="block truncate text-xs font-medium text-(--ink-primary)">
                             {acc.provider} · {display.inlineLabel}
                           </span>
-                          <span className="block text-[11px] text-[var(--ink-tertiary)]">
+                          <span className="block text-[11px] text-(--ink-tertiary)">
                             {acc.quotas.length}{" "}
                             {acc.quotas.length === 1 ? "limit" : "limits"}
                           </span>
@@ -833,7 +833,7 @@ export function ParseConfirmToast({
                       </span>
                       {selected ? (
                         <Check
-                          className="h-4 w-4 shrink-0 text-[var(--accent-text)]"
+                          className="h-4 w-4 shrink-0 text-(--accent-text)"
                           aria-hidden="true"
                         />
                       ) : null}
@@ -849,17 +849,17 @@ export function ParseConfirmToast({
                     aria-pressed={isCreatingAccount}
                     className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors ${
                       isCreatingAccount
-                        ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                        : "border-dashed border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                        ? "border-(--ink-primary) bg-(--surface-elevated) text-(--ink-primary)"
+                        : "border-dashed border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ink-primary)]">
-                      <Plus className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-(--ink-primary)">
+                      <Plus className="h-4 w-4 text-(--accent-text)" aria-hidden="true" />
                       Create new account
                     </span>
                     {isCreatingAccount ? (
                       <Check
-                        className="h-4 w-4 shrink-0 text-[var(--accent-text)]"
+                        className="h-4 w-4 shrink-0 text-(--accent-text)"
                         aria-hidden="true"
                       />
                     ) : null}
@@ -869,14 +869,14 @@ export function ParseConfirmToast({
 
               {isCreatingAccount
                 ? renderNewAccountFields(
-                    "grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 sm:grid-cols-2",
+                    "grid grid-cols-1 gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) p-3 sm:grid-cols-2",
                   )
                 : null}
             </div>
           )
         ) : accounts.length === 0 && !onCreateAccountAndConfirm ? (
-          <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
-            <p className="text-xs text-[var(--ink-secondary)]">
+          <div className="space-y-3 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) p-3">
+            <p className="text-xs text-(--ink-secondary)">
               {parsed
                 ? `Add an account first — Quqoo detected ${activePlans.length} ${
                     activePlans.length === 1 ? "limit" : "limits"
@@ -888,7 +888,7 @@ export function ParseConfirmToast({
                 type="button"
                 onClick={onAddAccount}
                 disabled={busy}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Add account
@@ -899,14 +899,14 @@ export function ParseConfirmToast({
           <div className="space-y-2.5">
             {accounts.length > 0 ? (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                <span className="text-[11px] font-medium text-(--ink-secondary)">
                   Creating a new account
                 </span>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => handleAccountChange(accountMatch.account?.id ?? accounts[0]?.id ?? "")}
-                  className="text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                  className="text-[11px] font-medium text-(--accent-text) hover:underline"
                 >
                   Use existing account instead
                 </button>
@@ -929,21 +929,21 @@ export function ParseConfirmToast({
                 return (
                   <div
                     key={plan.key}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2.5"
+                    className="rounded-lg border border-(--border-subtle) bg-(--surface-elevated) p-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--ink-primary)]">{plan.name}</span>
-                      <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--accent-border)] bg-[var(--surface-card)] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
+                      <span className="font-semibold text-(--ink-primary)">{plan.name}</span>
+                      <span className="inline-flex shrink-0 items-center rounded-full border border-(--accent-border) bg-(--surface-card) px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-(--accent-text)">
                         New limit
                       </span>
                     </div>
                     {isEditing ? (
-                      <div className="mt-2 space-y-2 border-t border-[var(--border-subtle)]/60 pt-2">
+                      <div className="mt-2 space-y-2 border-t border-(--border-subtle)/60 pt-2">
                         <div className="grid grid-cols-3 gap-2">
                           <div>
                             <label
                               htmlFor={`new-plan-rem-${plan.key}`}
-                              className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                              className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                             >
                               Remaining
                             </label>
@@ -958,13 +958,13 @@ export function ParseConfirmToast({
                               onChange={(event) =>
                                 handleRemainingChange(plan.key, event.target.value)
                               }
-                              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`new-plan-max-${plan.key}`}
-                              className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                              className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                             >
                               Max
                             </label>
@@ -979,13 +979,13 @@ export function ParseConfirmToast({
                               onChange={(event) =>
                                 handleMaxChange(plan.key, event.target.value)
                               }
-                              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                             />
                           </div>
                           <div>
                             <label
                               htmlFor={`new-plan-pct-${plan.key}`}
-                              className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                              className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                             >
                               Remaining %
                             </label>
@@ -1001,7 +1001,7 @@ export function ParseConfirmToast({
                               onChange={(event) =>
                                 handlePercentChange(plan.key, event.target.value)
                               }
-                              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                              className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                             />
                           </div>
                         </div>
@@ -1018,14 +1018,14 @@ export function ParseConfirmToast({
                             onChange={(event) =>
                               handleResetsLocalChange(plan.key, event.target.value)
                             }
-                            className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="min-h-11 flex-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                           />
                           {plan.resetsAtIso || invalidResetKeys[plan.key] ? (
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handleClearReset(plan.key)}
-                              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
+                              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-3 text-xs font-medium text-(--ink-secondary) hover:border-(--accent-primary) hover:text-(--ink-primary)"
                             >
                               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                               Clear
@@ -1034,12 +1034,12 @@ export function ParseConfirmToast({
                         </div>
                       </div>
                     ) : (
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-(--ink-secondary)">
                         <span>
-                          <strong className="text-[var(--ink-primary)]">
+                          <strong className="text-(--ink-primary)">
                             {plan.remainingText || "0"} / {plan.maxText || "100"}
                           </strong>{" "}
-                          <span className="text-[var(--accent-text)]">({percentLabel})</span>
+                          <span className="text-(--accent-text)">({percentLabel})</span>
                         </span>
                         <span>
                           {plan.resetsAtIso
@@ -1061,12 +1061,12 @@ export function ParseConfirmToast({
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label
                   htmlFor="parse-confirm-meter"
-                  className="font-medium text-[var(--ink-primary)]"
+                  className="font-medium text-(--ink-primary)"
                 >
                   Target meter
                 </label>
                 {singleMeter ? (
-                  <span className="tabular-nums text-[11px] text-[var(--ink-secondary)]">
+                  <span className="tabular-nums text-[11px] text-(--ink-secondary)">
                     Now: {singleMeter.remaining_value} / {singleMeter.max_value}
                   </span>
                 ) : null}
@@ -1079,7 +1079,7 @@ export function ParseConfirmToast({
                     handlePlanTargetChange(singlePlan.key, event.target.value)
                   }
                   disabled={busy || !effectiveAccount}
-                  className="min-h-10 w-full appearance-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-3 pr-8 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+                  className="min-h-10 w-full appearance-none rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-3 pr-8 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none disabled:opacity-50"
                 >
                   {availableMeters.map((meter) => (
                     <option key={meter.id} value={meter.id}>
@@ -1089,19 +1089,19 @@ export function ParseConfirmToast({
                   <option value={CREATE_NEW_METER_TARGET}>+ Create new meter</option>
                 </select>
                 <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
                   aria-hidden="true"
                 />
               </div>
             </div>
 
             {isEditing ? (
-              <div className="space-y-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3">
+              <div className="space-y-2.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) p-3">
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label
                       htmlFor="parse-confirm-remaining"
-                      className="mb-1 block font-medium text-[var(--ink-primary)]"
+                      className="mb-1 block font-medium text-(--ink-primary)"
                     >
                       Remaining
                     </label>
@@ -1117,14 +1117,14 @@ export function ParseConfirmToast({
                       }
                       disabled={busy}
                       placeholder="e.g. 42"
-                      className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="parse-confirm-max"
-                      className="mb-1 block font-medium text-[var(--ink-primary)]"
+                      className="mb-1 block font-medium text-(--ink-primary)"
                     >
                       Max
                     </label>
@@ -1140,14 +1140,14 @@ export function ParseConfirmToast({
                       }
                       disabled={busy}
                       placeholder="100"
-                      className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="parse-confirm-percent"
-                      className="mb-1 block font-medium text-[var(--ink-primary)]"
+                      className="mb-1 block font-medium text-(--ink-primary)"
                     >
                       Remaining %
                     </label>
@@ -1164,7 +1164,7 @@ export function ParseConfirmToast({
                       }
                       disabled={busy}
                       placeholder="0-100"
-                      className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1173,15 +1173,15 @@ export function ParseConfirmToast({
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label
                       htmlFor="parse-confirm-resets-at"
-                      className="font-medium text-[var(--ink-primary)]"
+                      className="font-medium text-(--ink-primary)"
                     >
                       Resets at{" "}
-                      <span className="font-normal text-[var(--ink-secondary)]">
+                      <span className="font-normal text-(--ink-secondary)">
                         (local time, optional)
                       </span>
                     </label>
                     {singlePlan.relativeResetText ? (
-                      <span className="text-[11px] text-[var(--ink-secondary)]">
+                      <span className="text-[11px] text-(--ink-secondary)">
                         Phrase: &ldquo;{singlePlan.relativeResetText}&rdquo;
                       </span>
                     ) : null}
@@ -1199,7 +1199,7 @@ export function ParseConfirmToast({
                         handleResetsLocalChange(singlePlan.key, event.target.value)
                       }
                       disabled={busy}
-                      className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="min-h-11 flex-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                     />
                     {singlePlan.resetsAtIso || invalidResetKeys[singlePlan.key] ? (
                       <button
@@ -1207,7 +1207,7 @@ export function ParseConfirmToast({
                         onClick={() => handleClearReset(singlePlan.key)}
                         disabled={busy}
                         aria-label="Clear reset timestamp"
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--accent-primary) hover:text-(--ink-primary) disabled:opacity-50"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Clear
@@ -1223,14 +1223,14 @@ export function ParseConfirmToast({
                   disabled={busy}
                   onClick={() => openEditForField("remaining")}
                   aria-label="Edit remaining quota values"
-                  className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-left transition-colors hover:border-[var(--accent-primary)]"
+                  className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 py-2 text-left transition-colors hover:border-(--accent-primary)"
                 >
-                  <span className="text-[11px] text-[var(--ink-secondary)]">
+                  <span className="text-[11px] text-(--ink-secondary)">
                     Remaining (click to edit)
                   </span>
-                  <span className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink-primary)]">
+                  <span className="mt-0.5 text-sm font-semibold tabular-nums text-(--ink-primary)">
                     {singlePlan.remainingText || "0"} / {singlePlan.maxText || "100"}{" "}
-                    <span className="text-xs font-medium text-[var(--accent-text)]">
+                    <span className="text-xs font-medium text-(--accent-text)">
                       (
                       {singlePlan.percentText.trim() &&
                       Number.isFinite(Number(singlePlan.percentText))
@@ -1246,12 +1246,12 @@ export function ParseConfirmToast({
                   disabled={busy}
                   onClick={() => openEditForField("resets")}
                   aria-label="Edit reset timestamp"
-                  className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 py-2 text-left transition-colors hover:border-[var(--accent-primary)]"
+                  className="flex min-h-11 flex-col items-start justify-center rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 py-2 text-left transition-colors hover:border-(--accent-primary)"
                 >
-                  <span className="text-[11px] text-[var(--ink-secondary)]">
+                  <span className="text-[11px] text-(--ink-secondary)">
                     Resets at (click to edit)
                   </span>
-                  <span className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--ink-primary)]">
+                  <span className="mt-0.5 text-xs font-semibold tabular-nums text-(--ink-primary)">
                     {singlePlan.resetsAtIso
                       ? `${formatLocalResetPreview(singlePlan.resetsAtIso)}${
                           formatHumanResetCountdown(singlePlan.resetsAtIso, now)
@@ -1265,7 +1265,7 @@ export function ParseConfirmToast({
             )}
 
             {parsed?.notes && !confidenceAssessment.editModeByDefault ? (
-              <p className="text-[11px] text-[var(--ink-secondary)]">{parsed.notes}</p>
+              <p className="text-[11px] text-(--ink-secondary)">{parsed.notes}</p>
             ) : null}
           </>
         ) : (
@@ -1276,9 +1276,9 @@ export function ParseConfirmToast({
                   type="button"
                   disabled={busy}
                   onClick={() => onAddMeter(effectiveAccount)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--accent-primary) hover:text-(--ink-primary) disabled:opacity-50"
                 >
-                  <Plus className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                  <Plus className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                   Link shared pool
                 </button>
               </div>
@@ -1303,12 +1303,12 @@ export function ParseConfirmToast({
                         key={plan.key}
                         className={`rounded-lg border px-3 py-2 transition-colors ${
                           plan.selected
-                            ? "border-[var(--border-subtle)] bg-[var(--surface-elevated)]"
-                            : "border-[var(--border-subtle)]/50 bg-[var(--surface-canvas)]/50 opacity-60"
+                            ? "border-(--border-subtle) bg-(--surface-elevated)"
+                            : "border-(--border-subtle)/50 bg-(--surface-canvas)/50 opacity-60"
                         }`}
                       >
                         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_184px] sm:items-center">
-                          <label className="flex min-w-0 cursor-pointer items-center gap-2 py-0.5 text-xs font-semibold text-[var(--ink-primary)]">
+                          <label className="flex min-w-0 cursor-pointer items-center gap-2 py-0.5 text-xs font-semibold text-(--ink-primary)">
                             <input
                               type="checkbox"
                               checked={plan.selected}
@@ -1320,7 +1320,7 @@ export function ParseConfirmToast({
                                 }))
                               }
                               aria-label={`Include ${plan.name}`}
-                              className="h-3.5 w-3.5 shrink-0 accent-[var(--accent-primary)]"
+                              className="h-3.5 w-3.5 shrink-0 accent-(--accent-primary)"
                             />
                             <span className="truncate" title={plan.name}>
                               {plan.name}
@@ -1331,8 +1331,8 @@ export function ParseConfirmToast({
                             <span
                               className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                                 isCreating
-                                  ? "border border-[var(--accent-border)] bg-[var(--surface-card)] text-[var(--accent-text)]"
-                                  : "border border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-ink)]"
+                                  ? "border border-(--accent-border) bg-(--surface-card) text-(--accent-text)"
+                                  : "border border-(--status-available-border) bg-(--status-available-bg) text-(--status-available-ink)"
                               }`}
                             >
                               {isCreating ? "New" : "Update"}
@@ -1347,7 +1347,7 @@ export function ParseConfirmToast({
                               onChange={(event) =>
                                 handlePlanTargetChange(plan.key, event.target.value)
                               }
-                              className="h-8 w-full min-w-0 appearance-none truncate rounded-md border border-[var(--border-subtle)] bg-[var(--surface-canvas)] pl-2.5 pr-7 text-[11px] text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
+                              className="h-8 w-full min-w-0 appearance-none truncate rounded-md border border-(--border-subtle) bg-(--surface-canvas) pl-2.5 pr-7 text-[11px] text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none disabled:opacity-50"
                             >
                               <option value={CREATE_NEW_METER_TARGET}>+ Create new meter</option>
                               {availableMeters.map((meter) => (
@@ -1357,20 +1357,20 @@ export function ParseConfirmToast({
                               ))}
                             </select>
                             <ChevronDown
-                              className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                              className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
                               aria-hidden="true"
                             />
                           </div>
                         </div>
 
                         {plan.selected && (isEditing || isCreating) ? (
-                          <div className="mt-2 space-y-2 border-t border-[var(--border-subtle)]/60 pt-2">
+                          <div className="mt-2 space-y-2 border-t border-(--border-subtle)/60 pt-2">
                             {isCreating ? (
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px]">
                                 <div>
                                   <label
                                     htmlFor={`plan-name-${plan.key}`}
-                                    className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                                   >
                                     Meter name
                                   </label>
@@ -1385,13 +1385,13 @@ export function ParseConfirmToast({
                                         name: event.target.value,
                                       }))
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-canvas) px-2.5 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                   />
                                 </div>
                                 <div>
                                   <label
                                     htmlFor={`plan-type-${plan.key}`}
-                                    className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                                   >
                                     Type
                                   </label>
@@ -1405,7 +1405,7 @@ export function ParseConfirmToast({
                                         meterType: event.target.value as QuotaType,
                                       }))
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 text-xs text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-canvas) px-2.5 text-xs text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                   >
                                     {QUOTA_TYPES.map((typeOption) => (
                                       <option key={typeOption} value={typeOption}>
@@ -1422,7 +1422,7 @@ export function ParseConfirmToast({
                                 <div>
                                   <label
                                     htmlFor={`plan-rem-${plan.key}`}
-                                    className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                                   >
                                     Remaining
                                   </label>
@@ -1437,13 +1437,13 @@ export function ParseConfirmToast({
                                     onChange={(event) =>
                                       handleRemainingChange(plan.key, event.target.value)
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                   />
                                 </div>
                                 <div>
                                   <label
                                     htmlFor={`plan-max-${plan.key}`}
-                                    className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                                   >
                                     Max
                                   </label>
@@ -1458,13 +1458,13 @@ export function ParseConfirmToast({
                                     onChange={(event) =>
                                       handleMaxChange(plan.key, event.target.value)
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                   />
                                 </div>
                                 <div>
                                   <label
                                     htmlFor={`plan-pct-${plan.key}`}
-                                    className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    className="mb-1 block text-[11px] font-medium text-(--ink-secondary)"
                                   >
                                     Remaining %
                                   </label>
@@ -1480,7 +1480,7 @@ export function ParseConfirmToast({
                                     onChange={(event) =>
                                       handlePercentChange(plan.key, event.target.value)
                                     }
-                                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                    className="min-h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                   />
                                 </div>
                               </div>
@@ -1500,14 +1500,14 @@ export function ParseConfirmToast({
                                   onChange={(event) =>
                                     handleResetsLocalChange(plan.key, event.target.value)
                                   }
-                                  className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                                  className="min-h-11 flex-1 rounded-lg border border-(--border-subtle) bg-(--surface-inset) px-2.5 text-xs tabular-nums text-(--ink-primary) focus:border-(--accent-primary) focus:outline-none"
                                 />
                                 {plan.resetsAtIso || invalidResetKeys[plan.key] ? (
                                   <button
                                     type="button"
                                     disabled={busy}
                                     onClick={() => handleClearReset(plan.key)}
-                                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
+                                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-(--border-subtle) bg-(--surface-card) px-3 text-xs font-medium text-(--ink-secondary) hover:border-(--accent-primary) hover:text-(--ink-primary)"
                                   >
                                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                                     Clear
@@ -1515,12 +1515,12 @@ export function ParseConfirmToast({
                                 ) : null}
                               </div>
                             ) : (
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-(--ink-secondary)">
                                 <span>
-                                  <strong className="text-[var(--ink-primary)]">
+                                  <strong className="text-(--ink-primary)">
                                     {plan.remainingText || "0"} / {plan.maxText || "100"}
                                   </strong>{" "}
-                                  <span className="text-[var(--accent-text)]">({percentLabel})</span>
+                                  <span className="text-(--accent-text)">({percentLabel})</span>
                                 </span>
                                 <span>
                                   {plan.resetsAtIso
@@ -1538,13 +1538,13 @@ export function ParseConfirmToast({
                             disabled={busy}
                             onClick={() => openEditForField("remaining")}
                             aria-label={`Edit values for ${plan.name}`}
-                            className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left text-[11px] tabular-nums text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-card)]/60 hover:text-[var(--ink-primary)]"
+                            className="mt-1 flex w-full flex-wrap items-center justify-between gap-2 rounded-md px-1 py-0.5 text-left text-[11px] tabular-nums text-(--ink-secondary) transition-colors hover:bg-(--surface-card)/60 hover:text-(--ink-primary)"
                           >
                             <span>
-                              <strong className="text-[var(--ink-primary)]">
+                              <strong className="text-(--ink-primary)">
                                 {plan.remainingText || "0"} / {plan.maxText || "100"}
                               </strong>{" "}
-                              <span className="text-[var(--accent-text)]">({percentLabel})</span>
+                              <span className="text-(--accent-text)">({percentLabel})</span>
                             </span>
                             <span>
                               {plan.resetsAtIso
@@ -1565,11 +1565,11 @@ export function ParseConfirmToast({
         )}
         </div>
 
-        <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-[var(--border-subtle)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-[11px] text-[var(--ink-secondary)]">
-            <kbd className="font-mono text-[var(--ink-primary)]">Enter</kbd> to{" "}
+        <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-(--border-subtle) pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-[11px] text-(--ink-secondary)">
+            <kbd className="font-mono text-(--ink-primary)">Enter</kbd> to{" "}
             {step === 1 ? "continue" : "save"} ·{" "}
-            <kbd className="font-mono text-[var(--ink-primary)]">Esc</kbd> to cancel
+            <kbd className="font-mono text-(--ink-primary)">Esc</kbd> to cancel
           </span>
 
           <div className="flex shrink-0 items-center justify-end gap-2">
@@ -1579,7 +1579,7 @@ export function ParseConfirmToast({
                 type="button"
                 onClick={handlePrevStep}
                 disabled={busy}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-primary) disabled:opacity-50"
               >
                 <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Prev
@@ -1590,7 +1590,7 @@ export function ParseConfirmToast({
                 type="button"
                 onClick={onCancel}
                 disabled={busy}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-primary) disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -1608,7 +1608,7 @@ export function ParseConfirmToast({
                   busy ||
                   (!isCreatingAccount && (accounts.length === 0 || !effectiveAccountId))
                 }
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span>Next</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1622,7 +1622,7 @@ export function ParseConfirmToast({
                   (!isCreatingAccount && (accounts.length === 0 || !effectiveAccountId)) ||
                   selectedPlans.length === 0
                 }
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{confirmButtonLabel}</span>

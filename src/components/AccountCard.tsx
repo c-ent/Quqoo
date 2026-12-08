@@ -70,10 +70,10 @@ interface MenuAnchorState {
 
 const STATUS_BADGE_CLASSES: Record<QuotaStatus, string> = {
   Available:
-    "border border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-ink)]",
-  Low: "border border-[var(--status-low-border)] bg-[var(--status-low-bg)] text-[var(--status-low-ink)]",
+    "border border-(--status-available-border) bg-(--status-available-bg) text-(--status-available-ink)",
+  Low: "border border-(--status-low-border) bg-(--status-low-bg) text-(--status-low-ink)",
   "Cooling Down":
-    "border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]",
+    "border border-(--status-cooling-border) bg-(--status-cooling-bg) text-(--status-cooling-ink)",
 };
 
 function formatWindowSummary(minutes: number | null): string | null {
@@ -251,14 +251,14 @@ export function AccountCard({
             aria-expanded={menuAnchor !== null && menuAnchor.scope === "account"}
             aria-label={`Account actions for ${display.inlineLabel}`}
             title={`Account actions for ${display.inlineLabel}`}
-            className="inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-[var(--ink-tertiary)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+            className="inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-(--ink-tertiary) transition-colors hover:bg-(--surface-elevated) hover:text-(--ink-primary) disabled:opacity-50"
           >
             <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <span
             aria-hidden="true"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--ink-primary)"
           >
             <ProviderIcon provider={account.provider} className="h-3.5 w-3.5" />
           </span>
@@ -266,7 +266,7 @@ export function AccountCard({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`truncate text-sm font-semibold text-[var(--ink-primary)] ${
+                className={`truncate text-sm font-semibold text-(--ink-primary) ${
                   blurPrimary ? EMAIL_BLUR_CLASSES : ""
                 }`}
               >
@@ -276,7 +276,7 @@ export function AccountCard({
                 <span
                   title="Pressing Ctrl+V updates this account"
                   aria-label="Pinned for Ctrl+V paste"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-text)]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-(--accent-subtle) px-2 py-0.5 font-mono text-[10px] font-medium text-(--accent-text)"
                   style={{ fontFamily: "var(--font-mono)" }}
                 >
                   <Crosshair className="h-3 w-3" aria-hidden="true" />
@@ -287,7 +287,7 @@ export function AccountCard({
 
             {trimmedHint ? (
               <div
-                className={`truncate text-xs text-[var(--ink-secondary)] ${
+                className={`truncate text-xs text-(--ink-secondary) ${
                   blurHint ? EMAIL_BLUR_CLASSES : ""
                 }`}
                 title={blurHint ? undefined : trimmedHint}
@@ -297,7 +297,7 @@ export function AccountCard({
             ) : null}
 
             {!hideProvider || trimmedNotes ? (
-              <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--ink-tertiary)]">
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-(--ink-tertiary)">
                 {!hideProvider ? <span className="truncate">{account.provider}</span> : null}
                 {!hideProvider && trimmedNotes ? <span aria-hidden="true">·</span> : null}
                 {trimmedNotes ? (
@@ -323,7 +323,7 @@ export function AccountCard({
             disabled={busy}
             title={`Update ${display.inlineLabel} via text or screenshot`}
             aria-label={`Update ${display.inlineLabel} via text or screenshot`}
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--accent-text)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-(--border-subtle) bg-(--surface-elevated) text-(--accent-text) transition-colors hover:border-(--accent-border) disabled:opacity-50"
           >
             <Camera className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -350,10 +350,10 @@ export function AccountCard({
       onMouseEnter={() => onHoverStart?.(account.id)}
       onMouseLeave={() => onHoverEnd?.(account.id)}
       onKeyDown={handleRowKeyDown}
-      className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ring)] ${
+      className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent-ring) ${
         isPasteTarget
-          ? "bg-[var(--accent-subtle)]"
-          : "md:hover:bg-[var(--surface-elevated)]/45"
+          ? "bg-(--accent-subtle)"
+          : "md:hover:bg-(--surface-elevated)/45"
       }`}
     >
       {/* Mobile (<md): Compact summary-first card with tap-to-expand details */}
@@ -362,14 +362,14 @@ export function AccountCard({
           <div className="space-y-2 px-3.5 py-3">
             {renderAccountIdentity(false)}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pl-12 text-xs text-[var(--ink-tertiary)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pl-12 text-xs text-(--ink-tertiary)">
               <span>{emptyMessage}</span>
               <button
                 type="button"
                 onClick={() => onAddQuota(account)}
                 disabled={busy}
                 aria-label={`Add or link quota meter for ${display.inlineLabel}`}
-                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[var(--accent-text)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-(--accent-text) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Set up limit</span>
@@ -385,13 +385,13 @@ export function AccountCard({
               aria-label={`${display.inlineLabel} overall limit ${formatRemainingPercent(summaryMeter.remainingPercent)}${
                 projectedMeters.length > 1 ? `, ${projectedMeters.length} limits` : ""
               }. ${mobileExpanded ? "Collapse" : "Expand"} details`}
-              className="w-full px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-elevated)]/35 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ring)]"
+              className="w-full px-3.5 py-2.5 text-left transition-colors hover:bg-(--surface-elevated)/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--accent-ring)"
             >
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
                     aria-hidden="true"
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--ink-primary)"
                   >
                     <ProviderIcon provider={account.provider} className="h-3.5 w-3.5" />
                   </span>
@@ -399,7 +399,7 @@ export function AccountCard({
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className={`truncate text-sm font-semibold text-[var(--ink-primary)] ${
+                        className={`truncate text-sm font-semibold text-(--ink-primary) ${
                           blurPrimary ? EMAIL_BLUR_CLASSES : ""
                         }`}
                       >
@@ -407,19 +407,19 @@ export function AccountCard({
                       </span>
                       {isPasteTarget ? (
                         <Crosshair
-                          className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                          className="h-3 w-3 shrink-0 text-(--accent-text)"
                           aria-label="Pinned for Ctrl+V paste"
                         />
                       ) : null}
                       {!hideProvider ? (
-                        <span className="truncate text-[11px] text-[var(--ink-tertiary)]">
+                        <span className="truncate text-[11px] text-(--ink-tertiary)">
                           · {account.provider}
                         </span>
                       ) : null}
                     </div>
                     {trimmedHint ? (
                       <div
-                        className={`truncate text-xs text-[var(--ink-secondary)] ${
+                        className={`truncate text-xs text-(--ink-secondary) ${
                           blurHint ? EMAIL_BLUR_CLASSES : ""
                         }`}
                         title={blurHint ? undefined : trimmedHint}
@@ -438,7 +438,7 @@ export function AccountCard({
                     {formatRemainingPercent(summaryMeter.remainingPercent)}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[var(--ink-tertiary)] transition-transform ${
+                    className={`h-4 w-4 text-(--ink-tertiary) transition-transform ${
                       mobileExpanded ? "rotate-180" : ""
                     }`}
                     aria-hidden="true"
@@ -456,7 +456,7 @@ export function AccountCard({
               </div>
 
               <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                <div className="flex min-w-0 items-center gap-1.5 text-[var(--ink-tertiary)]">
+                <div className="flex min-w-0 items-center gap-1.5 text-(--ink-tertiary)">
                   <span className="truncate">{summaryMeter.meter.name}</span>
                   {projectedMeters.length > 1 ? (
                     <span className="shrink-0">· {projectedMeters.length} limits</span>
@@ -464,7 +464,7 @@ export function AccountCard({
                 </div>
 
                 <span
-                  className="shrink-0 font-mono font-medium tabular-nums text-[var(--ink-secondary)]"
+                  className="shrink-0 font-mono font-medium tabular-nums text-(--ink-secondary)"
                   style={{ fontFamily: "var(--font-mono)" }}
                 >
                   {summaryMeter.remainingMs !== null
@@ -476,8 +476,8 @@ export function AccountCard({
             </button>
 
             {mobileExpanded ? (
-              <div className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-inset)]/45">
-                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)]/60 px-3.5 py-1.5">
+              <div className="border-t border-(--border-subtle)/70 bg-(--surface-inset)/45">
+                <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle)/60 px-3.5 py-1.5">
                   <div className="flex items-center gap-1.5">
                     {onUpdateFromScreenshot ? (
                       <button
@@ -485,7 +485,7 @@ export function AccountCard({
                         onClick={() => onUpdateFromScreenshot(account)}
                         disabled={busy}
                         aria-label={`Update ${display.inlineLabel} via text or screenshot`}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--accent-text)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-(--border-subtle) bg-(--surface-elevated) px-2.5 text-xs font-medium text-(--accent-text) transition-colors hover:border-(--accent-border) disabled:opacity-50"
                       >
                         <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Update</span>
@@ -497,7 +497,7 @@ export function AccountCard({
                       onClick={() => onAddQuota(account)}
                       disabled={busy}
                       aria-label={`Add or link quota meter for ${display.inlineLabel}`}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-(--border-subtle) bg-(--surface-elevated) px-2.5 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Add limit</span>
@@ -511,13 +511,13 @@ export function AccountCard({
                     aria-haspopup="menu"
                     aria-expanded={menuAnchor !== null && menuAnchor.scope === "account"}
                     aria-label={`Account actions for ${display.inlineLabel}`}
-                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-(--border-subtle) bg-(--surface-elevated) text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:opacity-50"
                   >
                     <MoreVertical className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
-                <div className="divide-y divide-[var(--border-subtle)]/60">
+                <div className="divide-y divide-(--border-subtle)/60">
                   {projectedMeters.map((projected) => {
                     const fullQuota = projected.meter;
                     const isShared = fullQuota.account_ids.length > 1;
@@ -532,12 +532,12 @@ export function AccountCard({
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate text-xs font-medium text-[var(--ink-primary)]">
+                              <span className="truncate text-xs font-medium text-(--ink-primary)">
                                 {fullQuota.name}
                               </span>
                               {isShared ? (
                                 <Link2
-                                  className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                                  className="h-3 w-3 shrink-0 text-(--accent-text)"
                                   aria-label={`Shared across ${fullQuota.account_ids.length} accounts`}
                                 />
                               ) : null}
@@ -559,14 +559,14 @@ export function AccountCard({
                           />
 
                           <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                            <span className="text-[var(--ink-secondary)]">
+                            <span className="text-(--ink-secondary)">
                               <span
-                                className="font-mono font-medium text-[var(--ink-primary)]"
+                                className="font-mono font-medium text-(--ink-primary)"
                                 style={{ fontFamily: "var(--font-mono)" }}
                               >
                                 {projected.remainingValue} / {projected.maxValue}
                               </span>
-                              <span className="text-[var(--ink-tertiary)]">
+                              <span className="text-(--ink-tertiary)">
                                 {windowSummary
                                   ? ` · ${windowSummary}`
                                   : fullQuota.type === "weekly"
@@ -575,11 +575,11 @@ export function AccountCard({
                               </span>
                             </span>
 
-                            <span className="truncate text-[var(--ink-tertiary)]">
+                            <span className="truncate text-(--ink-tertiary)">
                               {projected.remainingMs !== null ? (
                                 <>
                                   <span
-                                    className="font-mono font-medium text-[var(--ink-primary)]"
+                                    className="font-mono font-medium text-(--ink-primary)"
                                     style={{ fontFamily: "var(--font-mono)" }}
                                   >
                                     {formatHumanCountdown(projected.remainingMs)}
@@ -608,7 +608,7 @@ export function AccountCard({
                             menuAnchor.quota?.id === fullQuota.id
                           }
                           aria-label={`Actions for ${display.inlineLabel} ${fullQuota.name}`}
-                          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-(--border-subtle) bg-(--surface-elevated) text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:opacity-50"
                         >
                           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -623,29 +623,29 @@ export function AccountCard({
       </div>
 
       {/* Desktop (md+): Operational matrix rows */}
-      <div className="hidden divide-y divide-[var(--border-subtle)]/70 md:block">
+      <div className="hidden divide-y divide-(--border-subtle)/70 md:block">
         {projectedMeters.length === 0 ? (
           <div
             className={`grid grid-cols-1 items-center gap-3 px-4 py-3 ${FLEET_MATRIX_GRID_CLASSES}`}
           >
             {renderAccountIdentity(false)}
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-tertiary)]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-(--ink-tertiary)">
               <span>{emptyMessage}</span>
               <button
                 type="button"
                 onClick={() => onAddQuota(account)}
                 disabled={busy}
                 aria-label={`Add or link quota meter for ${display.inlineLabel}`}
-                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[var(--accent-text)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-(--accent-text) transition-colors hover:bg-(--surface-elevated) disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Set up limit</span>
               </button>
             </div>
 
-            <div className="hidden text-xs text-[var(--ink-tertiary)] md:block">—</div>
-            <div className="hidden text-xs text-[var(--ink-tertiary)] md:block">—</div>
+            <div className="hidden text-xs text-(--ink-tertiary) md:block">—</div>
+            <div className="hidden text-xs text-(--ink-tertiary) md:block">—</div>
             <div className="hidden md:block" aria-hidden="true" />
           </div>
         ) : (
@@ -669,11 +669,11 @@ export function AccountCard({
 
                 {/* Col 2: Quota Meter & Shared Pool */}
                 <div className="min-w-0 space-y-1">
-                  <div className="text-[13px] font-medium leading-snug text-[var(--ink-primary)]">
+                  <div className="text-[13px] font-medium leading-snug text-(--ink-primary)">
                     {fullQuota.name}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-tertiary)]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-(--ink-tertiary)">
                     <span className="capitalize">
                       {fullQuota.type}
                       {windowSummary ? ` · ${windowSummary}` : ""}
@@ -681,7 +681,7 @@ export function AccountCard({
 
                     {isShared ? (
                       <span
-                        className="inline-flex items-center gap-1 text-[var(--accent-text)]"
+                        className="inline-flex items-center gap-1 text-(--accent-text)"
                         title={`Shared with: ${siblingLabels.join(", ")}`}
                       >
                         <span aria-hidden="true">·</span>
@@ -691,7 +691,7 @@ export function AccountCard({
                     ) : null}
 
                     {projected.autoReset ? (
-                      <span className="inline-flex items-center gap-1 text-[var(--status-available-ink)]">
+                      <span className="inline-flex items-center gap-1 text-(--status-available-ink)">
                         <span aria-hidden="true">·</span>
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
                         Auto-reset
@@ -704,7 +704,7 @@ export function AccountCard({
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex items-center justify-between gap-1.5 text-xs tabular-nums">
                     <span
-                      className="whitespace-nowrap font-mono font-medium text-[var(--ink-primary)]"
+                      className="whitespace-nowrap font-mono font-medium text-(--ink-primary)"
                       style={{ fontFamily: "var(--font-mono)" }}
                     >
                       {projected.remainingValue} / {projected.maxValue}
@@ -730,23 +730,23 @@ export function AccountCard({
                   {projected.remainingMs !== null ? (
                     <div>
                       <div
-                        className="font-mono text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]"
+                        className="font-mono text-[13px] font-semibold tabular-nums text-(--ink-primary)"
                         style={{ fontFamily: "var(--font-mono)" }}
                       >
                         {formatHumanCountdown(projected.remainingMs)}
                       </div>
                       {resetDisplay ? (
-                        <div className="text-[11px] leading-tight tabular-nums text-[var(--ink-tertiary)]">
+                        <div className="text-[11px] leading-tight tabular-nums text-(--ink-tertiary)">
                           {projected.status === "Cooling Down" ? "Ready" : "Resets"} {resetDisplay}
                         </div>
                       ) : null}
                     </div>
                   ) : resetDisplay ? (
-                    <div className="text-xs leading-tight tabular-nums text-[var(--ink-secondary)]">
+                    <div className="text-xs leading-tight tabular-nums text-(--ink-secondary)">
                       Resets {resetDisplay}
                     </div>
                   ) : (
-                    <span className="text-xs text-[var(--ink-tertiary)]">
+                    <span className="text-xs text-(--ink-tertiary)">
                       {fullQuota.type === "rolling" ? "Idle window" : "No reset set"}
                     </span>
                   )}
@@ -764,9 +764,9 @@ export function AccountCard({
                       disabled={busy}
                       title="Mark this limit as hit (0% left)"
                       aria-label={`Hit limit for ${display.inlineLabel} ${fullQuota.name}`}
-                      className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--status-cooling-border)] hover:text-[var(--status-cooling-ink)] disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md border border-(--border-subtle) bg-(--surface-elevated) px-2.5 text-[11px] font-medium text-(--ink-secondary) transition-colors hover:border-(--status-cooling-border) hover:text-(--status-cooling-ink) disabled:opacity-50"
                     >
-                      <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-[var(--status-cooling-ink)]" aria-hidden="true" />
+                      <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-(--status-cooling-ink)" aria-hidden="true" />
                       <span>Hit limit</span>
                     </button>
                   ) : null}
@@ -782,7 +782,7 @@ export function AccountCard({
                       menuAnchor.quota?.id === fullQuota.id
                     }
                     aria-label={`Actions for ${display.inlineLabel} ${fullQuota.name}`}
-                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-(--border-subtle) bg-(--surface-elevated) text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:opacity-50"
                   >
                     <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -813,7 +813,7 @@ export function AccountCard({
                 maxHeight: `${menuAnchor.maxHeight}px`,
                 boxShadow: "var(--shadow-popover)",
               }}
-              className="z-50 w-56 overflow-y-auto rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] p-1.5 text-xs"
+              className="z-50 w-56 overflow-y-auto rounded-lg border border-(--border-strong) bg-(--surface-card) p-1.5 text-xs"
             >
               {menuAnchor.scope === "account" ? (
                 <>
@@ -825,9 +825,9 @@ export function AccountCard({
                         setMenuAnchor(null);
                         onUpdateFromScreenshot(account);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated)"
                     >
-                      <Camera className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                      <Camera className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                       <span>Update via text / screenshot</span>
                     </button>
                   ) : null}
@@ -839,9 +839,9 @@ export function AccountCard({
                       setMenuAnchor(null);
                       togglePasteTarget();
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated)"
                   >
-                    <Crosshair className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                    <Crosshair className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                     <span>{isPasteTarget ? "Unpin Ctrl+V paste" : "Pin for Ctrl+V paste"}</span>
                   </button>
 
@@ -852,13 +852,13 @@ export function AccountCard({
                       setMenuAnchor(null);
                       onAddQuota(account);
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated)"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                    <Plus className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
                     <span>Add / share limit</span>
                   </button>
 
-                  <div className="my-1 border-t border-[var(--border-subtle)]" />
+                  <div className="my-1 border-t border-(--border-subtle)" />
 
                   <button
                     type="button"
@@ -867,9 +867,9 @@ export function AccountCard({
                       setMenuAnchor(null);
                       onEditAccount(account);
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated)"
                   >
-                    <Pencil className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                    <Pencil className="h-3.5 w-3.5 text-(--ink-secondary)" aria-hidden="true" />
                     <span>Edit account</span>
                   </button>
 
@@ -880,7 +880,7 @@ export function AccountCard({
                       setMenuAnchor(null);
                       onDeleteAccount(account);
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--status-cooling-ink) transition-colors hover:bg-(--surface-elevated)"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete account</span>
@@ -897,7 +897,7 @@ export function AccountCard({
                         setMenuAnchor(null);
                         onHitLimit(account, targetQuota);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--status-cooling-ink) transition-colors hover:bg-(--surface-elevated)"
                     >
                       <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Hit Limit</span>
@@ -912,9 +912,9 @@ export function AccountCard({
                       setMenuAnchor(null);
                       onEditQuota(account, targetQuota);
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--ink-primary) transition-colors hover:bg-(--surface-elevated)"
                   >
-                    <Pencil className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                    <Pencil className="h-3.5 w-3.5 text-(--ink-secondary)" aria-hidden="true" />
                     <span>Edit limit</span>
                   </button>
 
@@ -927,14 +927,14 @@ export function AccountCard({
                         setMenuAnchor(null);
                         onUnlinkQuota(quotaId, account.id);
                       }}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-low-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--status-low-ink) transition-colors hover:bg-(--surface-elevated)"
                     >
                       <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Unlink shared limit</span>
                     </button>
                   ) : null}
 
-                  <div className="my-1 border-t border-[var(--border-subtle)]" />
+                  <div className="my-1 border-t border-(--border-subtle)" />
 
                   <button
                     type="button"
@@ -944,7 +944,7 @@ export function AccountCard({
                       setMenuAnchor(null);
                       onDeleteQuota(targetQuota);
                     }}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-(--status-cooling-ink) transition-colors hover:bg-(--surface-elevated)"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete limit</span>
