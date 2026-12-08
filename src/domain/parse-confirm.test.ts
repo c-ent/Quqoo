@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import type { ParsedQuotaResult } from "./parse";
+import { inferWindowMinutesForMeter, type ParsedQuotaResult } from "./parse";
 import {
+  CREATE_NEW_METER_TARGET,
   assessParsedQuotaConfidence,
+  buildInitialMeterPlans,
   computeSyncedPercentText,
   computeSyncedRemainingText,
   deriveInitialConfirmValues,
   matchAccountForParsedQuota,
+  matchMeterForParsedItem,
   matchMeterForParsedQuota,
   resolveParseConfirmKeyAction,
   validateConfirmDraft,
+  validateMultiMeterPlans,
+  type ConfirmAccountCandidate,
 } from "./parse-confirm";
 import type { QuotaMeter } from "./quota";
 
@@ -128,13 +133,13 @@ describe("parse-confirm domain helpers", () => {
   it("opens in edit mode automatically on parse error, low confidence, or missing numeric values", () => {
     expect(
       assessParsedQuotaConfidence(makeParsed(), {
-        code: "GEMINI_REQUEST_FAILED",
-        error: "Rate limited",
+        code: "OCR_FAILED",
+        error: "OCR worker failed",
       }),
     ).toEqual({
       editModeByDefault: true,
       reason: "parse_error",
-      message: "Rate limited",
+      message: "OCR worker failed",
     });
 
     expect(
@@ -282,5 +287,129 @@ describe("parse-confirm domain helpers", () => {
         isInsideToast: true,
       }),
     ).toBe("cancel");
+  });
+
+  it("auto-plans creation of all detected meters on a 0-meter account and avoids family collisions", () => {
+    const emptyGeminiAccount: ConfirmAccountCandidate = {
+      id: "acc-gemini",
+      provider: "Gemini",
+      label: "haze@gmail.com",
+      quotas: [],
+    };
+
+    const multiParsed = makeParsed({
+      provider: "Gemini",
+      account_identifier: null,
+      meters: [
+        {
+          name: "Gemini Models - Weekly limit",
+          meter_type: "weekly",
+          remaining_value: null,
+          max_value: null,
+          quota_percent_remaining: 30,
+          resets_at: "2026-12-13T13:11:54.000Z",
+          relative_reset_text: "Resets in 5d 20h",
+        },
+        {
+          name: "Gemini Models - 5h limit",
+          meter_type: "rolling",
+          remaining_value: null,
+          max_value: null,
+          quota_percent_remaining: 61,
+          resets_at: "2026-12-07T19:28:54.000Z",
+          relative_reset_text: "Resets in 2h 17m",
+        },
+        {
+          name: "Claude and GPT models - 5h limit",
+          meter_type: "rolling",
+          remaining_value: null,
+          max_value: null,
+          quota_percent_remaining: 100,
+          resets_at: null,
+          relative_reset_text: null,
+        },
+      ],
+    });
+
+    const createPlans = buildInitialMeterPlans({
+      account: emptyGeminiAccount,
+      parsed: multiParsed,
+      now: new Date("2026-12-07T17:11:54.000Z"),
+    });
+
+    expect(createPlans).toHaveLength(3);
+    expect(createPlans.every((p) => p.targetQuotaId === CREATE_NEW_METER_TARGET)).toBe(true);
+    expect(createPlans[0]).toMatchObject({
+      name: "Gemini Models - Weekly limit",
+      meterType: "weekly",
+      remainingText: "30",
+      maxText: "100",
+    });
+    expect(createPlans[1]).toMatchObject({
+      name: "Gemini Models - 5h limit",
+      meterType: "rolling",
+      remainingText: "61",
+      maxText: "100",
+    });
+
+    const partialAccount: ConfirmAccountCandidate = {
+      id: "acc-gemini",
+      provider: "Gemini",
+      label: "haze@gmail.com",
+      quotas: [
+        {
+          id: "q-gemini-5h",
+          name: "Gemini Models - 5h limit",
+          type: "rolling",
+          window_minutes: 300,
+          remaining_value: 50,
+          max_value: 100,
+          resets_at: null,
+        },
+      ],
+    };
+
+    const claudeMatch = matchMeterForParsedItem({
+      quotas: partialAccount.quotas,
+      item: multiParsed.meters![2],
+    });
+    expect(claudeMatch).toBeNull();
+
+    const mixedFamilyMatch = matchMeterForParsedItem({
+      quotas: [
+        {
+          id: "q-mixed",
+          name: "Gemini Models · % Claude and GPT",
+          type: "rolling",
+          window_minutes: 300,
+          remaining_value: 50,
+          max_value: 100,
+          resets_at: null,
+        },
+      ],
+      item: multiParsed.meters![1],
+    });
+    expect(mixedFamilyMatch).toBeNull();
+
+    const partialPlans = buildInitialMeterPlans({
+      account: partialAccount,
+      parsed: multiParsed,
+      now: new Date("2026-12-07T17:11:54.000Z"),
+    });
+    expect(partialPlans[0].targetQuotaId).toBe(CREATE_NEW_METER_TARGET);
+    expect(partialPlans[1].targetQuotaId).toBe("q-gemini-5h");
+    expect(partialPlans[2].targetQuotaId).toBe(CREATE_NEW_METER_TARGET);
+
+    const validated = validateMultiMeterPlans({
+      accountId: partialAccount.id,
+      plans: partialPlans,
+    });
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.items.map((i) => i.mode)).toEqual(["create", "update", "create"]);
+    }
+
+    expect(inferWindowMinutesForMeter("Gemini Models - 5h limit", "rolling")).toBe(300);
+    expect(inferWindowMinutesForMeter("Gemini Models - Weekly limit", "weekly")).toBeNull();
   });
 });

@@ -1,3 +1,5 @@
+import { looksLikeQuotaText } from "@/domain/text-extractor";
+
 export interface ClipboardItemLike {
   kind: string;
   type: string;
@@ -7,6 +9,7 @@ export interface ClipboardItemLike {
 export interface ClipboardDataLike {
   items?: ArrayLike<ClipboardItemLike> | null;
   files?: ArrayLike<File | Blob> | null;
+  getData?: (format: string) => string;
 }
 
 export interface EditableTargetLike {
@@ -17,10 +20,11 @@ export interface EditableTargetLike {
 }
 
 export type GlobalPasteDecision =
-  | { handle: true; file: File | Blob }
+  | { handle: true; kind: "image"; file: File | Blob }
+  | { handle: true; kind: "text"; text: string }
   | {
       handle: false;
-      reason: "dialog_open" | "editable_target" | "no_image";
+      reason: "dialog_open" | "editable_target" | "empty_clipboard" | "unrecognized_text";
     };
 
 export type PasteTargetResolution<T extends { id: string }> = {
@@ -34,7 +38,7 @@ const EDITABLE_SELECTOR =
 
 /**
  * Returns true when a paste event originated inside a form control or editable surface
- * so normal text pasting is never intercepted by the global screenshot listener.
+ * so normal text pasting is never intercepted by the global capture listener.
  */
 export function isEditablePasteTarget(target: unknown): boolean {
   if (!target || typeof target !== "object") {
@@ -68,7 +72,7 @@ export function isEditablePasteTarget(target: unknown): boolean {
 
 /**
  * Extracts the first non-empty `image/*` blob from `ClipboardEvent.clipboardData`.
- * Returns null for text, HTML, or empty clipboards so non-image pastes can be ignored gracefully.
+ * Returns null for text-only or empty clipboards.
  */
 export function extractImageFromClipboardData(
   clipboardData: ClipboardDataLike | null | undefined,
@@ -111,11 +115,27 @@ export function extractImageFromClipboardData(
 }
 
 /**
- * Evaluates whether the global dashboard `paste` listener should intercept an event.
+ * Extracts trimmed plain text from `ClipboardEvent.clipboardData` when available.
+ */
+export function extractTextFromClipboardData(
+  clipboardData: ClipboardDataLike | null | undefined,
+): string | null {
+  if (!clipboardData || typeof clipboardData.getData !== "function") {
+    return null;
+  }
+  const plain = clipboardData.getData("text/plain") || clipboardData.getData("text");
+  const trimmed = typeof plain === "string" ? plain.trim() : "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Evaluates whether the global dashboard `paste` listener should intercept an event
+ * for either a clipboard screenshot (OCR) or copied usage text.
  */
 export function shouldHandleGlobalPaste(options: {
   target: unknown;
   hasOpenDialog: boolean;
+  hasTargetedAccount?: boolean;
   clipboardData: ClipboardDataLike | null | undefined;
 }): GlobalPasteDecision {
   if (options.hasOpenDialog) {
@@ -127,15 +147,24 @@ export function shouldHandleGlobalPaste(options: {
   }
 
   const file = extractImageFromClipboardData(options.clipboardData);
-  if (!file) {
-    return { handle: false, reason: "no_image" };
+  if (file) {
+    return { handle: true, kind: "image", file };
   }
 
-  return { handle: true, file };
+  const text = extractTextFromClipboardData(options.clipboardData);
+  if (!text) {
+    return { handle: false, reason: "empty_clipboard" };
+  }
+
+  if (options.hasTargetedAccount || looksLikeQuotaText(text)) {
+    return { handle: true, kind: "text", text };
+  }
+
+  return { handle: false, reason: "unrecognized_text" };
 }
 
 /**
- * Resolves which account card (if any) a pasted screenshot targets:
+ * Resolves which account card (if any) a pasted screenshot or usage text targets:
  * explicit selected/focused card first, then currently hovered card, otherwise auto-match.
  */
 export function resolvePasteTargetAccount<T extends { id: string }>(options: {

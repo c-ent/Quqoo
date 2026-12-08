@@ -130,7 +130,7 @@ describe("POST /api/parse", () => {
     }
   });
 
-  it("parses JSON base64 data URL screenshot and anchors relative reset text to UTC ISO", async () => {
+  it("parses JSON base64 data URL screenshot with Gemini Vision and anchors relative reset text to UTC ISO", async () => {
     generateContentMock.mockResolvedValue({
       text: JSON.stringify({
         provider: "Claude",
@@ -184,7 +184,7 @@ describe("POST /api/parse", () => {
       contents: Array<{ parts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }> }>;
       config: { responseMimeType: string; responseSchema: unknown };
     };
-    expect(callArgs.model).toBe("gemini-2.5-flash");
+    expect(callArgs.model).toBe("gemini-3.5-flash-lite");
     expect(callArgs.contents[0].parts[0].inlineData).toEqual({
       mimeType: "image/png",
       data: TINY_PNG_BASE64,
@@ -192,6 +192,32 @@ describe("POST /api/parse", () => {
     expect(callArgs.contents[0].parts[1].text).toContain("2026-12-07T23:12:08+08:00");
     expect(callArgs.config.responseMimeType).toBe("application/json");
     expect(callArgs.config.responseSchema).toBeDefined();
+  });
+
+  it("extracts copied usage text deterministically without calling Gemini", async () => {
+    delete process.env.GEMINI_API_KEY;
+
+    const response = await POST(
+      new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Claude\nCurrent session\n12% used\nResets in 2h 35m",
+          capturedAt: "2026-12-08T10:25:00+08:00",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateContentMock).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      provider: "Claude",
+      meter_type: "rolling",
+      remaining_value: 88,
+      quota_percent_remaining: 88,
+      relative_reset_text: "Resets in 2h 35m",
+      confidence: "high",
+    });
   });
 
   it("parses multipart FormData uploads with credits and relative countdown", async () => {
@@ -245,7 +271,7 @@ describe("POST /api/parse", () => {
     expect(callArgs.contents[0].parts[0].inlineData?.mimeType).toBe("image/webp");
   });
 
-  it("returns 503 GEMINI_API_KEY_MISSING with manual fallback flag when key is missing", async () => {
+  it("returns 503 GEMINI_API_KEY_MISSING with manual fallback flag when key is missing for images", async () => {
     delete process.env.GEMINI_API_KEY;
 
     const response = await POST(
@@ -327,7 +353,6 @@ describe("POST /api/parse", () => {
         }),
       });
 
-    // 1. Rate limited
     generateContentMock.mockRejectedValueOnce(Object.assign(new Error("RESOURCE_EXHAUSTED"), { status: 429 }));
     const rateLimited = await POST(makeRequest());
     expect(rateLimited.status).toBe(429);
@@ -336,7 +361,6 @@ describe("POST /api/parse", () => {
       fallbackToManual: true,
     });
 
-    // 2. Auth rejected (never leak key)
     generateContentMock.mockRejectedValueOnce(Object.assign(new Error("API_KEY_INVALID"), { status: 403 }));
     const authError = await POST(makeRequest());
     expect(authError.status).toBe(502);
@@ -345,16 +369,32 @@ describe("POST /api/parse", () => {
     expect(authBody.fallbackToManual).toBe(true);
     expect(authBody.error).not.toContain("test-gemini-key");
 
-    // 3. Generic network/SDK failure
-    generateContentMock.mockRejectedValueOnce(new Error("socket hang up"));
-    const requestFailed = await POST(makeRequest());
-    expect(requestFailed.status).toBe(502);
-    expect(await requestFailed.json()).toMatchObject({
-      code: "GEMINI_REQUEST_FAILED",
+    const notFoundErr = Object.assign(new Error("NOT_FOUND: This model is no longer available"), {
+      status: 404,
+    });
+    generateContentMock
+      .mockRejectedValueOnce(notFoundErr)
+      .mockRejectedValueOnce(notFoundErr)
+      .mockRejectedValueOnce(notFoundErr);
+    const modelNotFound = await POST(makeRequest());
+    expect(modelNotFound.status).toBe(502);
+    expect(await modelNotFound.json()).toMatchObject({
+      code: "GEMINI_MODEL_NOT_FOUND",
       fallbackToManual: true,
     });
 
-    // 4. Empty response
+    const unavailableErr = Object.assign(new Error("UNAVAILABLE: high demand"), { status: 503 });
+    generateContentMock
+      .mockRejectedValueOnce(unavailableErr)
+      .mockRejectedValueOnce(unavailableErr)
+      .mockRejectedValueOnce(unavailableErr);
+    const unavailable = await POST(makeRequest());
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toMatchObject({
+      code: "GEMINI_UNAVAILABLE",
+      fallbackToManual: true,
+    });
+
     generateContentMock.mockResolvedValueOnce({ text: "" });
     const emptyRes = await POST(makeRequest());
     expect(emptyRes.status).toBe(422);
@@ -363,7 +403,6 @@ describe("POST /api/parse", () => {
       fallbackToManual: true,
     });
 
-    // 5. Non-JSON response
     generateContentMock.mockResolvedValueOnce({ text: "Not valid JSON" });
     const invalidJsonRes = await POST(makeRequest());
     expect(invalidJsonRes.status).toBe(422);
@@ -372,7 +411,6 @@ describe("POST /api/parse", () => {
       fallbackToManual: true,
     });
 
-    // 6. Zod schema validation failure
     generateContentMock.mockResolvedValueOnce({
       text: JSON.stringify({
         provider: "Claude",
@@ -397,5 +435,79 @@ describe("POST /api/parse", () => {
     expect(schemaErrBody.code).toBe("GEMINI_SCHEMA_VALIDATION_FAILED");
     expect(schemaErrBody.fallbackToManual).toBe(true);
     expect(schemaErrBody.issues.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("falls back to secondary Gemini models on 503 UNAVAILABLE and extracts multi-meter arrays", async () => {
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(new Error("UNAVAILABLE: high demand"), { status: 503 }))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          provider: "Antigravity",
+          account_identifier: null,
+          meter_type: "weekly",
+          remaining_value: null,
+          max_value: null,
+          quota_percent_remaining: 30,
+          resets_at: null,
+          relative_reset_text: "Resets in 5d 20h",
+          confidence: "high",
+          notes: null,
+          meters: [
+            {
+              name: "Gemini Models - Weekly limit",
+              meter_type: "weekly",
+              remaining_value: null,
+              max_value: null,
+              quota_percent_remaining: 30,
+              resets_at: null,
+              relative_reset_text: "Resets in 5d 20h",
+            },
+            {
+              name: "Gemini Models - 5h limit",
+              meter_type: "rolling",
+              remaining_value: null,
+              max_value: null,
+              quota_percent_remaining: 61,
+              resets_at: null,
+              relative_reset_text: "Resets in 2h 17m",
+            },
+          ],
+        }),
+      });
+
+    const response = await POST(
+      new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image: TINY_PNG_DATA_URL,
+          capturedAt: "2026-12-08T01:11:54+08:00",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect((generateContentMock.mock.calls[0]?.[0] as { model: string }).model).toBe(
+      "gemini-3.5-flash-lite",
+    );
+    expect((generateContentMock.mock.calls[1]?.[0] as { model: string }).model).toBe(
+      "gemini-3.5-flash",
+    );
+
+    const body = (await response.json()) as {
+      meters: Array<{ name: string; quota_percent_remaining: number; resets_at: string | null }>;
+    };
+    expect(body.meters).toHaveLength(2);
+    expect(body.meters[0]).toMatchObject({
+      name: "Gemini Models - Weekly limit",
+      quota_percent_remaining: 30,
+      resets_at: "2026-12-13T13:11:54.000Z",
+    });
+    expect(body.meters[1]).toMatchObject({
+      name: "Gemini Models - 5h limit",
+      quota_percent_remaining: 61,
+      resets_at: "2026-12-07T19:28:54.000Z",
+    });
   });
 });

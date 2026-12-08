@@ -9,10 +9,16 @@ import {
 } from "@/domain/parse";
 import { PROVIDER_PRESETS } from "@/domain/providers";
 import { QUOTA_TYPES } from "@/domain/quota";
+import { extractQuotaFromText } from "@/domain/text-extractor";
 import { formatZodIssues, jsonError, parseJsonBody } from "./http";
 
 export const MAX_PARSE_IMAGE_BYTES = 4 * 1024 * 1024;
-export const DEFAULT_GEMINI_PARSE_MODEL = "gemini-2.5-flash";
+export const MAX_PARSE_TEXT_LENGTH = 50_000;
+export const DEFAULT_GEMINI_PARSE_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
+] as const;
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
@@ -28,6 +34,7 @@ export type ParseErrorCode =
   | "INVALID_MULTIPART_BODY"
   | "VALIDATION_ERROR"
   | "MISSING_IMAGE"
+  | "TEXT_TOO_LONG"
   | "INVALID_IMAGE_DATA_URL"
   | "UNSUPPORTED_IMAGE_TYPE"
   | "EMPTY_IMAGE"
@@ -35,6 +42,8 @@ export type ParseErrorCode =
   | "GEMINI_API_KEY_MISSING"
   | "GEMINI_RATE_LIMITED"
   | "GEMINI_AUTH_ERROR"
+  | "GEMINI_MODEL_NOT_FOUND"
+  | "GEMINI_UNAVAILABLE"
   | "GEMINI_REQUEST_FAILED"
   | "GEMINI_EMPTY_RESPONSE"
   | "GEMINI_INVALID_JSON"
@@ -63,7 +72,34 @@ export interface ParseHandlersOptions {
   generateContent?: GeminiGenerateFn;
   getApiKey?: () => string | undefined;
   model?: string;
+  fallbackModels?: readonly string[];
 }
+
+const geminiParsedMeterSchema = z.object({
+  name: z.string().nullish().transform((value) => value ?? null),
+  meter_type: z.enum(QUOTA_TYPES).nullish().transform((value) => value ?? null),
+  remaining_value: z
+    .number()
+    .finite()
+    .min(0, "Remaining value cannot be negative.")
+    .nullish()
+    .transform((value) => value ?? null),
+  max_value: z
+    .number()
+    .finite()
+    .positive("Max value must be greater than 0.")
+    .nullish()
+    .transform((value) => value ?? null),
+  quota_percent_remaining: z
+    .number()
+    .finite()
+    .min(0, "Remaining percentage cannot be below 0.")
+    .max(100, "Remaining percentage cannot exceed 100.")
+    .nullish()
+    .transform((value) => value ?? null),
+  resets_at: z.string().nullish().transform((value) => value ?? null),
+  relative_reset_text: z.string().nullish().transform((value) => value ?? null),
+});
 
 export const geminiParsedQuotaSchema = z.object({
   provider: z.string().nullish().transform((value) => value ?? null),
@@ -92,6 +128,10 @@ export const geminiParsedQuotaSchema = z.object({
   relative_reset_text: z.string().nullish().transform((value) => value ?? null),
   confidence: z.enum(PARSE_CONFIDENCE_LEVELS),
   notes: z.string().nullish().transform((value) => value ?? null),
+  meters: z
+    .array(geminiParsedMeterSchema)
+    .nullish()
+    .transform((value) => value ?? null),
 });
 
 export const GEMINI_PARSE_RESPONSE_SCHEMA: Schema = {
@@ -132,7 +172,7 @@ export const GEMINI_PARSE_RESPONSE_SCHEMA: Schema = {
       type: Type.NUMBER,
       nullable: true,
       description:
-        "Remaining quota percentage from 0 to 100. If the UI reports percent USED (e.g. 80% used), convert to remaining (20).",
+        "Remaining quota percentage from 0 to 100. If the UI reports percent USED (e.g. 80% used, or a progress bar 12% filled), convert to remaining (20 or 88).",
     },
     resets_at: {
       type: Type.STRING,
@@ -158,6 +198,70 @@ export const GEMINI_PARSE_RESPONSE_SCHEMA: Schema = {
       description:
         "Short note explaining any ambiguity, multiple meters, percent-used conversion, or why confidence is not high.",
     },
+    meters: {
+      type: Type.ARRAY,
+      nullable: true,
+      description:
+        "All distinct quota/usage meters visible in the screenshot, ordered top-to-bottom (for example: 'Gemini Models · Weekly limit', 'Gemini Models · 5h limit', 'Claude and GPT models · Weekly limit'). Always include every visible meter row.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          name: {
+            type: Type.STRING,
+            nullable: true,
+            description:
+              "Clear meter label combining section/model group and window (e.g. 'Gemini Models · Weekly limit', 'Gemini Models · 5h limit', 'Current session', 'This week').",
+          },
+          meter_type: {
+            type: Type.STRING,
+            format: "enum",
+            enum: [...QUOTA_TYPES],
+            nullable: true,
+            description:
+              "Quota meter primitive: 'rolling' for multi-hour session windows (e.g. 5h limit, Current session), 'weekly' for periodic weekly/monthly caps (e.g. Weekly limit, This week), or 'credits' for numeric credit balances.",
+          },
+          remaining_value: {
+            type: Type.NUMBER,
+            nullable: true,
+            description:
+              "Remaining numeric quota or credits (or remaining percentage out of 100 when only a percentage is shown).",
+          },
+          max_value: {
+            type: Type.NUMBER,
+            nullable: true,
+            description:
+              "Total capacity/denominator (use 100 when percentage is shown, or null for raw credit balances).",
+          },
+          quota_percent_remaining: {
+            type: Type.NUMBER,
+            nullable: true,
+            description:
+              "Remaining quota percentage from 0 to 100. If the UI reports percent USED (or a progress bar measuring usage), convert to remaining.",
+          },
+          resets_at: {
+            type: Type.STRING,
+            nullable: true,
+            description:
+              "ISO-8601 reset timestamp if an explicit date or clock time is visible for this meter, resolved using capturedAt. Null if unknown.",
+          },
+          relative_reset_text: {
+            type: Type.STRING,
+            nullable: true,
+            description:
+              "Verbatim relative reset phrase for this meter (e.g. 'Resets in 5d 20h', 'Resets in 2h 17m'), or null if none shown.",
+          },
+        },
+        required: [
+          "name",
+          "meter_type",
+          "remaining_value",
+          "max_value",
+          "quota_percent_remaining",
+          "resets_at",
+          "relative_reset_text",
+        ],
+      },
+    },
   },
   required: [
     "provider",
@@ -170,6 +274,7 @@ export const GEMINI_PARSE_RESPONSE_SCHEMA: Schema = {
     "relative_reset_text",
     "confidence",
     "notes",
+    "meters",
   ],
 };
 
@@ -177,9 +282,14 @@ const PARSE_SYSTEM_INSTRUCTION = [
   "You extract AI subscription usage, rate-limit, and credit balance data from screenshots for Quqoo.",
   "Return ONLY valid JSON matching the configured response schema.",
   "Guidelines:",
-  "- If the screenshot shows percent USED (e.g. '75% used' or '100% used'), convert to remaining (25 or 0) in quota_percent_remaining and note the conversion.",
-  "- If a relative countdown is shown (e.g. 'resets in 3h 20m', 'Resets in 2h 15m', 'available in 45m'), copy that phrase verbatim into relative_reset_text.",
-  "- If an absolute date or clock time is shown (e.g. 'Resets Dec 10 at 5:00 PM'), resolve resets_at as an ISO-8601 timestamp using the provided capturedAt local timestamp and timezone.",
+  "- Focus strictly on the usage/quota panel, popover, or status bar; ignore surrounding editor code, model-picker dropdowns, promo buttons ('Upgrade to AI Ultra'), or OS taskbars.",
+  "- Always extract EVERY visible quota/usage meter into the `meters` array in top-to-bottom (or left-to-right) order, combining any section/model header and limit name into `name` (e.g. 'Gemini Models · Weekly limit', 'Gemini Models · 5h limit', 'Claude and GPT models · Weekly limit', 'Current session', 'This week').",
+  "- Also copy the first/primary meter's values into the top-level fields (`meter_type`, `remaining_value`, `max_value`, `quota_percent_remaining`, `resets_at`, `relative_reset_text`).",
+  "- Map 'Current session' / 'Session' / '5h limit' to meter_type 'rolling', and 'This week' / 'Weekly' / 'Weekly limit' to meter_type 'weekly'.",
+  "- If the screenshot shows percent USED (e.g. '12% used', '67% used', '100% used') OR a compact bar whose fill matches percent USED (e.g. 'Session 12%' with a 12%-filled bar), convert to REMAINING (88, 33, or 0) in quota_percent_remaining and remaining_value (with max_value 100) and note the conversion.",
+  "- If the screenshot shows percent LEFT (e.g. '9% left', '23% left', '100% left'), set quota_percent_remaining to that number, remaining_value to that number, and max_value to 100.",
+  "- If a relative countdown is shown (e.g. 'resets in 3h 20m', 'Resets in 5d 11h', 'Reset in 2h 35m', 'available in 45m'), copy that phrase verbatim into relative_reset_text.",
+  "- If an absolute date, weekday, or clock time is shown (e.g. 'Resets at 1:00 PM', 'Resets Thursday 8:00 PM', 'Resets Dec 10 at 5:00 PM'), resolve resets_at as an ISO-8601 timestamp using the provided capturedAt local timestamp and timezone.",
   "- If the image does not show AI quota/usage information or key numbers are illegible, set confidence to 'low' and explain briefly in notes instead of guessing.",
 ].join("\n");
 
@@ -193,7 +303,8 @@ const optionalContextString = z
 
 const jsonParseRequestSchema = z
   .object({
-    image: z.string().trim().min(1, "Image data URL is required."),
+    image: z.string().trim().optional(),
+    text: z.string().optional(),
     capturedAt: z.string().optional(),
     captured_at: z.string().optional(),
     accountId: optionalContextString,
@@ -204,6 +315,16 @@ const jsonParseRequestSchema = z
     provider_hint: optionalContextString,
   })
   .superRefine((data, ctx) => {
+    const hasImage = typeof data.image === "string" && data.image.trim().length > 0;
+    const hasText = typeof data.text === "string" && data.text.trim().length > 0;
+    if (!hasImage && !hasText) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["image"],
+        message: "Either an image data URL or usage text is required.",
+      });
+    }
+
     const rawCapturedAt = data.capturedAt ?? data.captured_at;
     if (!rawCapturedAt || !rawCapturedAt.trim()) {
       ctx.addIssue({
@@ -238,6 +359,19 @@ function parseErrorResponse(
     fallbackToManual: options.fallbackToManual,
     ...options.extras,
   });
+}
+
+function emptyImageError(message: string): NextResponse {
+  return parseErrorResponse(400, "EMPTY_IMAGE", message, { fallbackToManual: false });
+}
+
+function imageTooLargeError(): NextResponse {
+  return parseErrorResponse(
+    413,
+    "IMAGE_TOO_LARGE",
+    `Image size exceeds the ${Math.round(MAX_PARSE_IMAGE_BYTES / (1024 * 1024))} MB upload limit.`,
+    { fallbackToManual: true },
+  );
 }
 
 export function normalizeImageMimeType(rawMimeType: string): AllowedImageMimeType | null {
@@ -287,9 +421,7 @@ export function parseDataUrlImage(dataUrl: string): ExtractedImageResult {
   if (!cleanBase64) {
     return {
       ok: false,
-      response: parseErrorResponse(400, "EMPTY_IMAGE", "Image payload is empty.", {
-        fallbackToManual: false,
-      }),
+      response: emptyImageError("Image payload is empty."),
     };
   }
 
@@ -309,21 +441,14 @@ export function parseDataUrlImage(dataUrl: string): ExtractedImageResult {
   if (buffer.byteLength === 0) {
     return {
       ok: false,
-      response: parseErrorResponse(400, "EMPTY_IMAGE", "Image payload is empty.", {
-        fallbackToManual: false,
-      }),
+      response: emptyImageError("Image payload is empty."),
     };
   }
 
   if (buffer.byteLength > MAX_PARSE_IMAGE_BYTES) {
     return {
       ok: false,
-      response: parseErrorResponse(
-        413,
-        "IMAGE_TOO_LARGE",
-        `Image size exceeds the ${Math.round(MAX_PARSE_IMAGE_BYTES / (1024 * 1024))} MB upload limit.`,
-        { fallbackToManual: true },
-      ),
+      response: imageTooLargeError(),
     };
   }
 
@@ -333,8 +458,17 @@ export function parseDataUrlImage(dataUrl: string): ExtractedImageResult {
 type ParsedRequestPayloadResult =
   | {
       ok: true;
+      kind: "image";
       mimeType: AllowedImageMimeType;
       base64Data: string;
+      capturedAtIso: string;
+      capturedAtDate: Date;
+      accountContext?: ParseAccountContext;
+    }
+  | {
+      ok: true;
+      kind: "text";
+      text: string;
       capturedAtIso: string;
       capturedAtDate: Date;
       accountContext?: ParseAccountContext;
@@ -361,6 +495,24 @@ function isBlobLike(value: unknown): value is Blob {
     typeof (value as Blob).arrayBuffer === "function" &&
     typeof (value as Blob).type === "string"
   );
+}
+
+function validateTextLength(rawText: string):
+  | { ok: true; text: string }
+  | { ok: false; response: NextResponse } {
+  const trimmed = rawText.trim();
+  if (trimmed.length > MAX_PARSE_TEXT_LENGTH) {
+    return {
+      ok: false,
+      response: parseErrorResponse(
+        413,
+        "TEXT_TOO_LONG",
+        `Input text exceeds the ${MAX_PARSE_TEXT_LENGTH.toLocaleString()} character limit.`,
+        { fallbackToManual: true },
+      ),
+    };
+  }
+  return { ok: true, text: trimmed };
 }
 
 async function extractMultipartPayload(request: Request): Promise<ParsedRequestPayloadResult> {
@@ -405,8 +557,32 @@ async function extractMultipartPayload(request: Request): Promise<ParsedRequestP
     };
   }
 
+  const accountId = readFormString(formData, "accountId", "account_id");
+  const accountLabel = readFormString(formData, "accountLabel", "account_label");
+  const providerHint = readFormString(formData, "providerHint", "provider_hint");
+  const accountContext =
+    accountId || accountLabel || providerHint
+      ? { accountId, accountLabel, providerHint }
+      : undefined;
+
   const imageEntry = formData.get("image") ?? formData.get("file");
   if (imageEntry === null) {
+    const textEntry = readFormString(formData, "text");
+    if (textEntry) {
+      const checked = validateTextLength(textEntry);
+      if (!checked.ok) {
+        return checked;
+      }
+      return {
+        ok: true,
+        kind: "text",
+        text: checked.text,
+        capturedAtIso: rawCapturedAt,
+        capturedAtDate,
+        accountContext,
+      };
+    }
+
     return {
       ok: false,
       response: parseErrorResponse(400, "MISSING_IMAGE", "No image file provided in form data.", {
@@ -435,21 +611,14 @@ async function extractMultipartPayload(request: Request): Promise<ParsedRequestP
     if (imageEntry.size === 0) {
       return {
         ok: false,
-        response: parseErrorResponse(400, "EMPTY_IMAGE", "Uploaded image file is empty.", {
-          fallbackToManual: false,
-        }),
+        response: emptyImageError("Uploaded image file is empty."),
       };
     }
 
     if (imageEntry.size > MAX_PARSE_IMAGE_BYTES) {
       return {
         ok: false,
-        response: parseErrorResponse(
-          413,
-          "IMAGE_TOO_LARGE",
-          `Image size exceeds the ${Math.round(MAX_PARSE_IMAGE_BYTES / (1024 * 1024))} MB upload limit.`,
-          { fallbackToManual: true },
-        ),
+        response: imageTooLargeError(),
       };
     }
 
@@ -457,20 +626,13 @@ async function extractMultipartPayload(request: Request): Promise<ParsedRequestP
     if (buffer.byteLength === 0) {
       return {
         ok: false,
-        response: parseErrorResponse(400, "EMPTY_IMAGE", "Uploaded image file is empty.", {
-          fallbackToManual: false,
-        }),
+        response: emptyImageError("Uploaded image file is empty."),
       };
     }
     if (buffer.byteLength > MAX_PARSE_IMAGE_BYTES) {
       return {
         ok: false,
-        response: parseErrorResponse(
-          413,
-          "IMAGE_TOO_LARGE",
-          `Image size exceeds the ${Math.round(MAX_PARSE_IMAGE_BYTES / (1024 * 1024))} MB upload limit.`,
-          { fallbackToManual: true },
-        ),
+        response: imageTooLargeError(),
       };
     }
 
@@ -492,20 +654,14 @@ async function extractMultipartPayload(request: Request): Promise<ParsedRequestP
     return extractedImage;
   }
 
-  const accountId = readFormString(formData, "accountId", "account_id");
-  const accountLabel = readFormString(formData, "accountLabel", "account_label");
-  const providerHint = readFormString(formData, "providerHint", "provider_hint");
-
   return {
     ok: true,
+    kind: "image",
     mimeType: extractedImage.mimeType,
     base64Data: extractedImage.base64Data,
     capturedAtIso: rawCapturedAt,
     capturedAtDate,
-    accountContext:
-      accountId || accountLabel || providerHint
-        ? { accountId, accountLabel, providerHint }
-        : undefined,
+    accountContext,
   };
 }
 
@@ -536,25 +692,43 @@ async function extractJsonPayload(request: Request): Promise<ParsedRequestPayloa
   const rawCapturedAt = (parsedBody.data.capturedAt ?? parsedBody.data.captured_at)!.trim();
   const capturedAtDate = parseIsoTimestampWithOffset(rawCapturedAt)!;
 
-  const extractedImage = parseDataUrlImage(parsedBody.data.image);
-  if (!extractedImage.ok) {
-    return extractedImage;
-  }
-
   const accountId = parsedBody.data.accountId ?? parsedBody.data.account_id ?? null;
   const accountLabel = parsedBody.data.accountLabel ?? parsedBody.data.account_label ?? null;
   const providerHint = parsedBody.data.providerHint ?? parsedBody.data.provider_hint ?? null;
+  const accountContext =
+    accountId || accountLabel || providerHint
+      ? { accountId, accountLabel, providerHint }
+      : undefined;
+
+  if (parsedBody.data.image && parsedBody.data.image.trim().length > 0) {
+    const extractedImage = parseDataUrlImage(parsedBody.data.image);
+    if (!extractedImage.ok) {
+      return extractedImage;
+    }
+
+    return {
+      ok: true,
+      kind: "image",
+      mimeType: extractedImage.mimeType,
+      base64Data: extractedImage.base64Data,
+      capturedAtIso: rawCapturedAt,
+      capturedAtDate,
+      accountContext,
+    };
+  }
+
+  const checked = validateTextLength(parsedBody.data.text ?? "");
+  if (!checked.ok) {
+    return checked;
+  }
 
   return {
     ok: true,
-    mimeType: extractedImage.mimeType,
-    base64Data: extractedImage.base64Data,
+    kind: "text",
+    text: checked.text,
     capturedAtIso: rawCapturedAt,
     capturedAtDate,
-    accountContext:
-      accountId || accountLabel || providerHint
-        ? { accountId, accountLabel, providerHint }
-        : undefined,
+    accountContext,
   };
 }
 
@@ -622,13 +796,44 @@ function createDefaultGeminiGenerateFn(): GeminiGenerateFn {
   };
 }
 
-function mapGeminiSdkError(error: unknown): NextResponse {
+function extractErrorStatusAndMessage(error: unknown): {
+  status: number;
+  normalizedMessage: string;
+} {
   const status =
     typeof error === "object" && error !== null && "status" in error
       ? Number((error as { status?: unknown }).status)
       : NaN;
   const message = error instanceof Error ? error.message : String(error ?? "");
-  const normalizedMessage = message.toLowerCase();
+  return { status, normalizedMessage: message.toLowerCase() };
+}
+
+function isModelNotFoundError(status: number, normalizedMessage: string): boolean {
+  return (
+    status === 404 ||
+    normalizedMessage.includes("not_found") ||
+    normalizedMessage.includes("is no longer available")
+  );
+}
+
+function isTransientUnavailableError(status: number, normalizedMessage: string): boolean {
+  return (
+    status === 503 ||
+    normalizedMessage.includes("unavailable") ||
+    normalizedMessage.includes("high demand")
+  );
+}
+
+function isFallbackEligibleGeminiError(error: unknown): boolean {
+  const { status, normalizedMessage } = extractErrorStatusAndMessage(error);
+  return (
+    isTransientUnavailableError(status, normalizedMessage) ||
+    isModelNotFoundError(status, normalizedMessage)
+  );
+}
+
+function mapGeminiSdkError(error: unknown): NextResponse {
+  const { status, normalizedMessage } = extractErrorStatusAndMessage(error);
 
   if (
     status === 429 ||
@@ -649,6 +854,7 @@ function mapGeminiSdkError(error: unknown): NextResponse {
     status === 401 ||
     status === 403 ||
     normalizedMessage.includes("api_key_invalid") ||
+    normalizedMessage.includes("api key not valid") ||
     normalizedMessage.includes("permission_denied") ||
     normalizedMessage.includes("unauthenticated")
   ) {
@@ -656,6 +862,24 @@ function mapGeminiSdkError(error: unknown): NextResponse {
       502,
       "GEMINI_AUTH_ERROR",
       "Gemini API credentials were rejected. Enter quota values manually.",
+      { fallbackToManual: true },
+    );
+  }
+
+  if (isModelNotFoundError(status, normalizedMessage)) {
+    return parseErrorResponse(
+      502,
+      "GEMINI_MODEL_NOT_FOUND",
+      "Configured Gemini vision model is unavailable or not found. Enter quota values manually.",
+      { fallbackToManual: true },
+    );
+  }
+
+  if (isTransientUnavailableError(status, normalizedMessage)) {
+    return parseErrorResponse(
+      503,
+      "GEMINI_UNAVAILABLE",
+      "Gemini vision parser is temporarily unavailable. Enter quota values manually.",
       { fallbackToManual: true },
     );
   }
@@ -668,8 +892,30 @@ function mapGeminiSdkError(error: unknown): NextResponse {
   );
 }
 
+function resolveModelCandidates(options: ParseHandlersOptions): string[] {
+  const explicitModel = options.model?.trim() || process.env.GEMINI_MODEL?.trim() || "";
+  const rawList = explicitModel
+    ? [explicitModel, ...(options.fallbackModels ?? [])]
+    : [
+        DEFAULT_GEMINI_PARSE_MODEL,
+        ...(options.fallbackModels ?? DEFAULT_GEMINI_FALLBACK_MODELS),
+      ];
+
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  for (const candidate of rawList) {
+    const trimmed = candidate.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      candidates.push(trimmed);
+    }
+  }
+  return candidates;
+}
+
 /**
- * Builds testable screenshot-parsing handlers backed by `@google/genai`.
+ * Builds testable parsing handlers supporting Gemini Vision for screenshots
+ * (`@google/genai`) and deterministic extraction for copied usage text.
  */
 export function createParseHandlers(options: ParseHandlersOptions = {}) {
   const generateContent = options.generateContent ?? createDefaultGeminiGenerateFn();
@@ -686,6 +932,16 @@ export function createParseHandlers(options: ParseHandlersOptions = {}) {
         return payloadResult.response;
       }
 
+      if (payloadResult.kind === "text") {
+        const normalized: ParsedQuotaResult = extractQuotaFromText(payloadResult.text, {
+          capturedAt: payloadResult.capturedAtDate,
+          capturedAtIso: payloadResult.capturedAtIso,
+          providerHint: payloadResult.accountContext?.providerHint ?? null,
+          accountLabel: payloadResult.accountContext?.accountLabel ?? null,
+        });
+        return NextResponse.json(normalized, { status: 200 });
+      }
+
       const apiKey = getApiKey()?.trim();
       if (!apiKey) {
         return parseErrorResponse(
@@ -696,23 +952,39 @@ export function createParseHandlers(options: ParseHandlersOptions = {}) {
         );
       }
 
-      const model =
-        options.model ?? (process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_PARSE_MODEL);
+      const modelCandidates = resolveModelCandidates(options);
 
       let rawResponseText: string | null | undefined;
-      try {
-        rawResponseText = await generateContent(
-          {
-            model,
-            mimeType: payloadResult.mimeType,
-            base64Data: payloadResult.base64Data,
-            capturedAtIso: payloadResult.capturedAtIso,
-            accountContext: payloadResult.accountContext,
-          },
-          apiKey,
-        );
-      } catch (error) {
-        return mapGeminiSdkError(error);
+      let lastError: unknown = null;
+      let succeeded = false;
+
+      for (let index = 0; index < modelCandidates.length; index += 1) {
+        const model = modelCandidates[index];
+        try {
+          rawResponseText = await generateContent(
+            {
+              model,
+              mimeType: payloadResult.mimeType,
+              base64Data: payloadResult.base64Data,
+              capturedAtIso: payloadResult.capturedAtIso,
+              accountContext: payloadResult.accountContext,
+            },
+            apiKey,
+          );
+          succeeded = true;
+          break;
+        } catch (error) {
+          lastError = error;
+          const hasNext = index < modelCandidates.length - 1;
+          if (hasNext && isFallbackEligibleGeminiError(error)) {
+            continue;
+          }
+          return mapGeminiSdkError(error);
+        }
+      }
+
+      if (!succeeded) {
+        return mapGeminiSdkError(lastError);
       }
 
       if (!rawResponseText || !rawResponseText.trim()) {

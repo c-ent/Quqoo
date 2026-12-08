@@ -143,7 +143,6 @@ export function applyQuotaAction(
     };
   }
 
-  // Hit Limit
   let nextResetsAt: string | null;
   if (meter.type === "rolling") {
     nextResetsAt = computeRollingResetAt(meter.window_minutes, now);

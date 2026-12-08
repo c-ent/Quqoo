@@ -3,7 +3,27 @@ import { computeRemainingPercent, parseTimestamp, type QuotaType } from "./quota
 export const PARSE_CONFIDENCE_LEVELS = ["high", "medium", "low"] as const;
 export type ParseConfidence = (typeof PARSE_CONFIDENCE_LEVELS)[number];
 
-export interface RawGeminiParsedQuota {
+export interface RawParsedMeter {
+  name?: string | null;
+  meter_type: QuotaType | null;
+  remaining_value: number | null;
+  max_value: number | null;
+  quota_percent_remaining: number | null;
+  resets_at: string | null;
+  relative_reset_text: string | null;
+}
+
+export interface ParsedMeterItem {
+  name: string | null;
+  meter_type: QuotaType | null;
+  remaining_value: number | null;
+  max_value: number | null;
+  quota_percent_remaining: number | null;
+  resets_at: string | null;
+  relative_reset_text: string | null;
+}
+
+export interface RawParsedQuota {
   provider: string | null;
   account_identifier: string | null;
   meter_type: QuotaType | null;
@@ -14,10 +34,12 @@ export interface RawGeminiParsedQuota {
   relative_reset_text: string | null;
   confidence: ParseConfidence;
   notes: string | null;
+  meters?: RawParsedMeter[] | null;
 }
 
-export interface ParsedQuotaResult extends RawGeminiParsedQuota {
+export interface ParsedQuotaResult extends RawParsedQuota {
   captured_at: string;
+  meters?: ParsedMeterItem[];
 }
 
 const ISO_WITH_OFFSET_REGEX =
@@ -204,13 +226,10 @@ function cleanOptionalText(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-/**
- * Normalizes validated Gemini extraction output against an explicit `capturedAt` timestamp.
- */
-export function normalizeParsedQuota(
-  raw: RawGeminiParsedQuota,
+function normalizeParsedMeterItem(
+  raw: RawParsedMeter,
   capturedAt: Date,
-): ParsedQuotaResult {
+): ParsedMeterItem {
   const relativeResetText = cleanOptionalText(raw.relative_reset_text);
   const resetsAt = resolveParsedResetsAt({
     relativeResetText,
@@ -238,16 +257,128 @@ export function normalizeParsedQuota(
   }
 
   return {
-    provider: cleanOptionalText(raw.provider),
-    account_identifier: cleanOptionalText(raw.account_identifier),
+    name: cleanOptionalText(raw.name),
     meter_type: raw.meter_type,
     remaining_value: remainingValue,
     max_value: maxValue,
     quota_percent_remaining: percentRemaining,
     resets_at: resetsAt,
     relative_reset_text: relativeResetText,
+  };
+}
+
+/**
+ * Normalizes extracted quota output against an explicit `capturedAt` timestamp.
+ */
+export function normalizeParsedQuota(
+  raw: RawParsedQuota,
+  capturedAt: Date,
+): ParsedQuotaResult {
+  const normalizedMeters = Array.isArray(raw.meters)
+    ? raw.meters.map((meter) => normalizeParsedMeterItem(meter, capturedAt))
+    : [];
+
+  const primaryFromArray = normalizedMeters[0] ?? null;
+  const topLevel = normalizeParsedMeterItem(
+    {
+      name: null,
+      meter_type: raw.meter_type ?? primaryFromArray?.meter_type ?? null,
+      remaining_value: raw.remaining_value ?? primaryFromArray?.remaining_value ?? null,
+      max_value: raw.max_value ?? primaryFromArray?.max_value ?? null,
+      quota_percent_remaining:
+        raw.quota_percent_remaining ?? primaryFromArray?.quota_percent_remaining ?? null,
+      resets_at: raw.resets_at ?? primaryFromArray?.resets_at ?? null,
+      relative_reset_text:
+        raw.relative_reset_text ?? primaryFromArray?.relative_reset_text ?? null,
+    },
+    capturedAt,
+  );
+
+  const result: ParsedQuotaResult = {
+    provider: cleanOptionalText(raw.provider),
+    account_identifier: cleanOptionalText(raw.account_identifier),
+    meter_type: topLevel.meter_type,
+    remaining_value: topLevel.remaining_value,
+    max_value: topLevel.max_value,
+    quota_percent_remaining: topLevel.quota_percent_remaining,
+    resets_at: topLevel.resets_at,
+    relative_reset_text: topLevel.relative_reset_text,
     confidence: raw.confidence,
     notes: cleanOptionalText(raw.notes),
     captured_at: capturedAt.toISOString(),
   };
+
+  if (normalizedMeters.length > 0) {
+    result.meters = normalizedMeters;
+  }
+
+  return result;
+}
+
+/**
+ * Returns the normalized list of detected meters from a parsed screenshot result,
+ * falling back to a 1-element list from the top-level fields when `meters` is absent.
+ */
+export function getParsedMeters(parsed: ParsedQuotaResult | null): ParsedMeterItem[] {
+  if (!parsed) {
+    return [];
+  }
+  if (parsed.meters && parsed.meters.length > 0) {
+    return parsed.meters;
+  }
+
+  const hasSingleMeterSignal =
+    parsed.meter_type !== null ||
+    parsed.remaining_value !== null ||
+    parsed.max_value !== null ||
+    parsed.quota_percent_remaining !== null ||
+    parsed.resets_at !== null ||
+    parsed.relative_reset_text !== null;
+
+  if (!hasSingleMeterSignal) {
+    return [];
+  }
+
+  return [
+    {
+      name: null,
+      meter_type: parsed.meter_type,
+      remaining_value: parsed.remaining_value,
+      max_value: parsed.max_value,
+      quota_percent_remaining: parsed.quota_percent_remaining,
+      resets_at: parsed.resets_at,
+      relative_reset_text: parsed.relative_reset_text,
+    },
+  ];
+}
+
+/**
+ * Infers default rolling window duration in minutes from a meter name (e.g. `"5h limit"` -> `300`).
+ */
+export function inferWindowMinutesForMeter(
+  name: string | null | undefined,
+  meterType: QuotaType,
+): number | null {
+  if (meterType !== "rolling") {
+    return null;
+  }
+
+  if (typeof name === "string") {
+    const hourMatch = /\b(\d{1,3})\s*(?:h|hr|hrs|hour|hours)\b/i.exec(name);
+    if (hourMatch) {
+      const hours = Number(hourMatch[1]);
+      if (Number.isInteger(hours) && hours >= 1 && hours <= 168) {
+        return hours * 60;
+      }
+    }
+    const minuteMatch = /\b(\d{1,4})\s*(?:m|min|mins|minute|minutes)\b/i.exec(name);
+    if (minuteMatch) {
+      const minutes = Number(minuteMatch[1]);
+      if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 10_080) {
+        return minutes;
+      }
+    }
+  }
+
+  return 300;
 }

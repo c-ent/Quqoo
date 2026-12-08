@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import type { z } from "zod";
+import { z } from "zod";
+import { parseTimestamp } from "@/domain/quota";
 import { getPool, isDatabaseConfigured } from "@/data/db";
 import {
   RepositoryValidationError,
@@ -97,3 +98,42 @@ export function handleApiError(error: unknown): NextResponse {
   console.error("Quqoo API error:", error);
   return jsonError(500, "Internal server error.");
 }
+
+export const nullableTimestampInputSchema = z
+  .union([z.string(), z.null()])
+  .optional()
+  .superRefine((value, ctx) => {
+    if (value === undefined || value === null || value === "") {
+      return;
+    }
+    if (parseTimestamp(value) === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Expected a valid ISO-8601 timestamp or null.",
+      });
+    }
+  })
+  .transform((value) => {
+    if (value === undefined) {
+      return undefined;
+    }
+    if (value === null || value === "") {
+      return null;
+    }
+    return parseTimestamp(value)!.toISOString();
+  });
+
+export const optionalIsoTimestampSchema = z
+  .string()
+  .optional()
+  .superRefine((value, ctx) => {
+    if (value === undefined) {
+      return;
+    }
+    if (value === "" || parseTimestamp(value) === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Expected a valid ISO-8601 timestamp.",
+      });
+    }
+  });

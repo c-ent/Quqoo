@@ -4,7 +4,7 @@ Read this when building or changing a feature. It is the requirements document: 
 
 ## Overview
 
-Quqoo is a universal AI quota, rate-limit, and credit tracker web application for developers and power users who juggle multiple AI subscriptions and accounts (such as Google AI Pro, Google Antigravity CLI/IDE, Claude Pro and Claude Code, ChatGPT and Codex, Gemini, GitHub Copilot, and Cursor). Built with Next.js (App Router), PostgreSQL, and the Gemini API on Vercel, Quqoo tracks rolling session windows, fixed periodic caps, and numeric credit pools through global `Ctrl+V` clipboard screenshot parsing, 1-click manual triggers, and an optional webhook for local scripts—with zero ban risk.
+Quqoo is a universal AI quota, rate-limit, and credit tracker web application for developers and power users who juggle multiple AI subscriptions and accounts (such as Google Antigravity CLI/IDE, Claude Pro and Claude Code, ChatGPT and Codex, Gemini, GitHub Copilot, and Cursor). Built with Next.js (App Router), PostgreSQL, and the Gemini API (plus free deterministic text extraction for copied text) on Vercel, Quqoo tracks rolling session windows, fixed periodic caps, and numeric credit pools through global `Ctrl+V` clipboard screenshot & copied-text parsing, 1-click manual triggers, and an optional webhook for local scripts—with zero ban risk.
 
 ## Users
 
@@ -31,9 +31,9 @@ Quqoo is a universal AI quota, rate-limit, and credit tracker web application fo
 
 ## Core user flow
 
-1. User adds their AI accounts (e.g., `Google AI Pro #1`, `Antigravity Personal`, `Claude Pro`) and configures one or more quota meters per account (or links an account to an existing shared meter pool).
-2. During or after an AI session, the user takes a screenshot of a usage panel or limit banner and presses `Ctrl+V` anywhere in Quqoo (or directly on an account card), or clicks **Start Session** / **Hit Limit**.
-3. Quqoo's Gemini vision parser extracts the provider, account hint, remaining quota/credits, and exact `resets_at` timestamp, presenting a 1-click **Confirm / Quick-Edit** toast.
+1. User adds their AI accounts (e.g., `Gemini #1`, `Antigravity Personal`, `Claude Pro`) and configures one or more quota meters per account (or links an account to an existing shared meter pool).
+2. During or after an AI session, the user copies usage text or takes a screenshot of a usage panel or limit banner and presses `Ctrl+V` anywhere in Quqoo (or opens **Update via text / screenshot** from an account's `···` menu), or triggers **Hit Limit** from the `···` menu.
+3. For screenshots, Quqoo's Gemini vision parser extracts the provider, account hint, remaining quota/credits, and exact `resets_at` timestamp (and for copied usage text, Quqoo's deterministic text extractor handles it free with zero API call), presenting a 1-click **Confirm / Quick-Edit** toast.
 4. Upon confirmation, the dashboard updates live countdowns and sorts meters into **Available**, **Low (<20%)**, and **Cooling Down** so the user knows which account to switch to next.
 
 ## Requirements
@@ -42,10 +42,10 @@ Quqoo is a universal AI quota, rate-limit, and credit tracker web application fo
 
 #### R1. Provider and Account Management
 
-- Behaviour: Users can create, edit, and delete accounts grouped by provider (with presets for Google AI Pro, Antigravity, Claude, ChatGPT, Gemini, GitHub Copilot, Cursor, plus custom provider names). Each account stores a display label (e.g., "Personal #2") and optional non-sensitive quick-switch hints (`profile_hint` such as Chrome profile name, email alias, or CLI profile flag) with a 1-click copy button.
-- Edge cases: Duplicate labels under the same provider are allowed; deleting an account deletes its unshared meters and snapshots after confirmation; empty `profile_hint` hides the copy button.
+- Behaviour: Users can create, edit, and delete accounts grouped by provider (with presets for Antigravity, Claude, ChatGPT, Gemini, GitHub Copilot, Cursor, plus custom provider names). Each account stores a primary **Name or email** (`label`, e.g., "Personal", "work@example.com") and optional **Alias or profile hint** (`profile_hint` such as an alias, email, Chrome profile name, or CLI profile flag) displayed as plain text directly below the primary field without a box or copy button. A client-side **Hide emails** setting (`localStorage` `quqoo:hide-emails`) hides all email addresses across account cards, timelines, quick-update selectors, modals, and history logs—promoting a non-email alias/profile hint when the primary field is an email, or showing `Email hidden` when no non-email alias is available.
+- Edge cases: Duplicate labels under the same provider are allowed; deleting an account deletes its unshared meters and snapshots after confirmation; empty `profile_hint` omits the secondary line; enabling **Hide emails** preserves the underlying stored email so editing the account still shows the editable fields.
 - Acceptance criteria:
-  - Given a user submits a new account with provider `Antigravity` and label `Work #1`, when saved, then the account card appears on the dashboard with a 1-click copy control for its `profile_hint` if provided.
+  - Given a user submits a new account with provider `Antigravity`, label `Work #1`, and `profile_hint` `work@example.com`, when saved, then the account row appears on the dashboard with `Work #1` above `work@example.com` as plain text.
 
 #### R2. Flexible Quota Meters and Shared Pools
 
@@ -60,38 +60,36 @@ Quqoo is a universal AI quota, rate-limit, and credit tracker web application fo
 
 ### Capture and Parsing
 
-#### R3. Global Clipboard Screenshot Parser (`Ctrl+V`)
+#### R3. Global Clipboard Screenshot & Text Parser (`Ctrl+V`)
 
-- Behaviour: Pressing `Ctrl+V` with an image in the clipboard anywhere on the dashboard (or while hovering/selecting a specific account card) compresses the image client-side and uploads it along with the user's current local ISO-8601 timestamp to `POST /api/parse`. The parser uses `@google/genai` with a strict JSON schema to return `provider`, `account_identifier`, `meter_type`, `remaining_value`, `max_value`, `quota_percent_remaining`, and resolved `resets_at` ISO timestamp.
-- Edge cases: Pasting non-image clipboard data while not focused on a text input is ignored gracefully; images are resized/compressed client-side under 1.5 MB to stay well within Vercel's 4.5 MB serverless body limit; missing `account_identifier` defaults to the focused account card or prompts selection in the confirmation toast; relative reset strings (e.g., "resets in 3h 20m") are converted to an absolute timestamp using the client's local timestamp.
+- Behaviour: Pressing `Ctrl+V` with an image or copied usage text in the clipboard anywhere on the dashboard (or while hovering/selecting a specific account card, or inside the Quick Update / paste modal) parses quota details into `POST /api/parse`. Screenshot images are compressed client-side and parsed server-side with `@google/genai` using a strict JSON schema (falling back automatically across secondary Gemini Flash models on `503`/`404` availability errors). Copied usage text is parsed free via deterministic regex/heuristic extraction (`extractQuotaFromText`) without calling Gemini. Both return `provider`, `account_identifier`, `meter_type`, `remaining_value`, `max_value`, `quota_percent_remaining`, resolved `resets_at` ISO timestamp, and a `meters[]` list covering every visible quota meter.
+- Edge cases: Pasting unrelated plain text when no card is targeted or while focused on a text input is ignored gracefully; images are resized/compressed client-side under 1.5 MB to stay well within Vercel's 4.5 MB serverless body limit; missing `account_identifier` defaults to the focused account card or prompts selection in the confirmation toast; relative reset strings (e.g., "resets in 3h 20m") are converted to an absolute timestamp using the client's local timestamp.
 - Acceptance criteria:
-  - Given a clipboard screenshot showing "AI Credits: 42" or "Resets in 2h 15m", when the user presses `Ctrl+V` on an account card, then the parser returns valid structured JSON with `remaining_value: 42` or `resets_at` equal to `captured_at + 135 minutes`.
+  - Given a clipboard screenshot or copied usage text showing "AI Credits: 42" or "Resets in 2h 15m", when the user presses `Ctrl+V` on an account card, then the parser returns valid structured JSON with `remaining_value: 42` or `resets_at` equal to `captured_at + 135 minutes`.
 
 #### R4. Parse Confirmation and Quick-Edit Toast
 
-- Behaviour: Parsed screenshot results are never persisted silently; Quqoo displays a confirmation toast/modal showing the matched account, meter, parsed remaining value/percentage, and computed reset time. Users can confirm with one click (or `Enter`) or edit any field inline before saving.
+- Behaviour: Parsed screenshot results are never persisted silently; Quqoo displays a confirmation toast/modal showing the matched account, detected meter(s), parsed remaining value/percentage, and computed reset time. Users can confirm with one click (or `Enter`), edit any field inline, or auto-create missing meters on the selected account in one confirmation when a screenshot contains multiple meters or targets an account without matching meters yet.
 - Edge cases: If the vision parser fails or returns low-confidence fields, the toast opens in edit mode with an error banner so the user can enter values manually without losing context.
 - Acceptance criteria:
   - Given a screenshot parse succeeds, when the user clicks Confirm (or presses `Enter`), then the target meter updates and a snapshot record is saved; when the user clicks Cancel (or presses `Esc`), no meter data is modified.
 
-#### R5. 1-Click Manual Session and Limit Triggers
+#### R5. Inline Limit Actions & Overflow Menu
 
-- Behaviour: Every meter card provides two 1-click actions:
-  - **Start Session** (for `rolling` meters without an active window): Sets `resets_at` to `now + window_duration` (default 5 hours).
-  - **Hit Limit** (for any meter): Sets `remaining_value` to `0` (`0%`) and sets `resets_at` to `now + window_duration` for rolling meters (or keeps the scheduled periodic `resets_at` for weekly/monthly meters).
-- Edge cases: Clicking **Start Session** when a rolling window is already active prompts before overwriting the existing countdown; clicking **Hit Limit** logs a snapshot with `source: "manual"`.
+- Behaviour: Each meter row surfaces inline daily actions—**Hit limit** (when not already `Cooling Down`, setting `remaining_value` to `0` (`0%`) and setting `resets_at` to `now + window_duration` for rolling meters or keeping the scheduled periodic `resets_at` for weekly/monthly meters) and a screenshot update trigger—alongside a `···` overflow menu containing **Update via screenshot** (opening an account-scoped paste/drop modal), **Hit Limit**, `Ctrl+V` paste pinning, and limit/account management.
+- Edge cases: Triggering **Hit Limit** logs a snapshot with `source: "manual"`.
 - Acceptance criteria:
-  - Given an available 5-hour rolling meter, when the user clicks **Hit Limit** at `14:00`, then the meter transitions to `Cooling Down` with `resets_at` at `19:00`.
+  - Given an available 5-hour rolling meter, when the user selects **Hit Limit** from `···` at `14:00`, then the meter transitions to `Cooling Down` with `resets_at` at `19:00`.
 
 ### Dashboard, History, and Automation
 
 #### R6. Next Ready Live Dashboard
 
-- Behaviour: The main dashboard displays all accounts and meters grouped into three status sections:
-  1. **Available**: Meters with `>= 20%` remaining (or past their `resets_at` timestamp).
-  2. **Low (`<20%`)**: Meters with `> 0%` and `< 20%` remaining and `resets_at` in the future.
-  3. **Cooling Down**: Meters with `0` remaining (`0%`) and `resets_at` in the future.
-  Within **Cooling Down** and **Low**, items sort ascending by soonest `resets_at`. Live countdowns tick every second without page reload, and a meter whose `resets_at` passes automatically resets to full capacity and moves back to **Available**.
+- Behaviour: The main dashboard displays all accounts and meters grouped into three status sections, keeping each configured account unified in a single card placed by its tightest meter status (`Cooling Down` > `Low (<20%)` > `Available`):
+  1. **Available**: Accounts where all meters have `>= 20%` remaining (or past their `resets_at` timestamp).
+  2. **Low (`<20%`)**: Accounts with no `Cooling Down` meters and at least one meter with `> 0%` and `< 20%` remaining and `resets_at` in the future.
+  3. **Cooling Down**: Accounts with at least one meter at `0` remaining (`0%`) and `resets_at` in the future.
+  Within **Cooling Down** and **Low**, accounts sort ascending by their gating meter's soonest `resets_at`. Within each account card, meters follow a threat hierarchy: primary `weekly` limits first (multi-day lockout threat), then primary `rolling` windows (e.g. 5h), then `credits`, with secondary `Claude and GPT` pools placed below primary meters; `Available` account buckets rank by their leading hierarchy meter's remaining percentage descending. Live countdowns tick every second without page reload, and a meter whose `resets_at` passes automatically resets to full capacity and moves back to **Available** once no tighter constraint remains.
 - Edge cases: Meters without a `resets_at` timestamp (such as static numeric credit balances) sort by remaining percentage descending inside **Available** or **Low**.
 - Acceptance criteria:
   - Given Account A resets in 12 minutes and Account B resets in 3 hours, when viewing **Cooling Down**, then Account A appears above Account B and automatically moves to **Available** once the 12-minute countdown reaches `00:00:00`.

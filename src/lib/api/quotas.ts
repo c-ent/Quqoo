@@ -8,32 +8,10 @@ import {
   formatZodIssues,
   handleApiError,
   jsonError,
+  nullableTimestampInputSchema,
+  optionalIsoTimestampSchema,
   parseJsonBody,
 } from "./http";
-
-const nullableTimestampInputSchema = z
-  .union([z.string(), z.null()])
-  .optional()
-  .superRefine((value, ctx) => {
-    if (value === undefined || value === null || value === "") {
-      return;
-    }
-    if (parseTimestamp(value) === null) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Expected a valid ISO-8601 timestamp or null.",
-      });
-    }
-  })
-  .transform((value) => {
-    if (value === undefined) {
-      return undefined;
-    }
-    if (value === null || value === "") {
-      return null;
-    }
-    return parseTimestamp(value)!.toISOString();
-  });
 
 export const createQuotaBodySchema = z.object({
   name: z
@@ -102,20 +80,7 @@ export const quotaActionBodySchema = z.object({
   action: z.enum(QUOTA_ACTIONS),
   account_id: z.string().trim().min(1, "Account id must be non-empty.").optional(),
   overwrite_active_window: z.boolean().optional(),
-  now: z
-    .string()
-    .optional()
-    .superRefine((value, ctx) => {
-      if (value === undefined) {
-        return;
-      }
-      if (value === "" || parseTimestamp(value) === null) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Expected a valid ISO-8601 timestamp for now.",
-        });
-      }
-    }),
+  now: optionalIsoTimestampSchema,
 });
 
 export const confirmQuotaBodySchema = z.object({
@@ -124,20 +89,7 @@ export const confirmQuotaBodySchema = z.object({
   max_value: z.number().finite().positive("Max value must be greater than 0.").optional(),
   resets_at: nullableTimestampInputSchema,
   raw_parsed_json: z.record(z.string(), z.unknown()).nullable().optional(),
-  now: z
-    .string()
-    .optional()
-    .superRefine((value, ctx) => {
-      if (value === undefined) {
-        return;
-      }
-      if (value === "" || parseTimestamp(value) === null) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Expected a valid ISO-8601 timestamp for now.",
-        });
-      }
-    }),
+  now: optionalIsoTimestampSchema,
 });
 
 export interface QuotasHandlersOptions {

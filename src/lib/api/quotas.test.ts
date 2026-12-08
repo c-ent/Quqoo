@@ -659,5 +659,13 @@ describe("quotas and shared pool API handlers", () => {
       creditsPool.id,
     );
     expect(noDbRes.status).toBe(503);
+
+    // Delete quota removes it cleanly and returns 404 on repeat delete.
+    const deleteRes = await handlers.deleteQuota(creditsPool.id);
+    expect(deleteRes.status).toBe(200);
+    expect(await deleteRes.json()).toEqual({ deleted: true });
+
+    const repeatDeleteRes = await handlers.deleteQuota(creditsPool.id);
+    expect(repeatDeleteRes.status).toBe(404);
   });
 });

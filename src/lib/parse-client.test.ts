@@ -14,7 +14,9 @@ import { createQuotasHandlers } from "@/lib/api/quotas";
 import {
   buildParseFormData,
   confirmParsedQuotaClient,
+  submitParsedMeterBatchClient,
   submitScreenshotForParse,
+  submitTextForParse,
 } from "./parse-client";
 
 const TINY_PNG_BYTES = Uint8Array.from(
@@ -47,7 +49,7 @@ describe("parse-client", () => {
     expect(formData.get("providerHint")).toBe("Antigravity");
   });
 
-  it("submits compressed screenshot to /api/parse and returns parsed quota JSON", async () => {
+  it("submits compressed screenshot to /api/parse for Gemini Vision and returns parsed quota JSON", async () => {
     const generateContent = vi.fn(async (input) => {
       expect(input.mimeType).toBe("image/webp");
       expect(input.capturedAtIso).toBe("2026-12-07T23:18:36.000+08:00");
@@ -116,6 +118,38 @@ describe("parse-client", () => {
     });
   });
 
+  it("submits pasted text to /api/parse without requiring a Gemini key", async () => {
+    const handlers = createParseHandlers({
+      getApiKey: () => undefined,
+    });
+
+    const mockFetch: typeof fetch = async (_input, init) => {
+      const req = new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: init?.headers,
+        body: init?.body,
+      });
+      return handlers.parseScreenshot(req);
+    };
+
+    const result = await submitTextForParse({
+      text: "Antigravity\nAI Credits: 42\nResets in 2h 15m",
+      capturedAt: "2026-12-07T10:00:00-05:00",
+      fetchFn: mockFetch,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      parsed: {
+        provider: "Antigravity",
+        meter_type: "credits",
+        remaining_value: 42,
+        resets_at: "2026-12-07T17:15:00.000Z",
+        confidence: "high",
+      },
+    });
+  });
+
   it("maps /api/parse error responses into structured fallback results", async () => {
     const handlers = createParseHandlers({
       getApiKey: () => undefined,
@@ -141,6 +175,71 @@ describe("parse-client", () => {
       status: 503,
       code: "GEMINI_API_KEY_MISSING",
       error: "GEMINI_API_KEY is not configured on the server. Enter quota values manually.",
+      fallbackToManual: true,
+    });
+  });
+
+  it("falls back automatically to local OCR + text extractor when Gemini is unavailable", async () => {
+    const handlers = createParseHandlers({
+      generateContent: async () => {
+        throw Object.assign(new Error("UNAVAILABLE: high demand"), { status: 503 });
+      },
+      getApiKey: () => "test-key",
+    });
+
+    const mockFetch: typeof fetch = async (_input, init) => {
+      const req = new Request("http://localhost/api/parse", {
+        method: "POST",
+        headers: init?.headers,
+        body: init?.body,
+      });
+      return handlers.parseScreenshot(req);
+    };
+
+    const onOcrFallback = vi.fn();
+    const ocrBackupFn = vi.fn(
+      async () => "Claude\nCurrent session\n12% used\nResets in 2h 35m",
+    );
+
+    const result = await submitScreenshotForParse({
+      image: new Blob([TINY_PNG_BYTES], { type: "image/png" }),
+      mimeType: "image/png",
+      capturedAt: "2026-12-08T10:25:00+08:00",
+      onOcrFallback,
+      ocrBackupFn,
+      fetchFn: mockFetch,
+    });
+
+    expect(onOcrFallback).toHaveBeenCalledTimes(1);
+    expect(ocrBackupFn).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      ok: true,
+      usedOcrFallback: true,
+      parsed: {
+        provider: "Claude",
+        meter_type: "rolling",
+        remaining_value: 88,
+        quota_percent_remaining: 88,
+        relative_reset_text: "Resets in 2h 35m",
+        confidence: "high",
+      },
+    });
+    if (result.ok) {
+      expect(result.parsed.notes).toContain("Parsed with local OCR backup (Gemini unavailable)");
+    }
+
+    // When OCR backup finds no text, returns the primary Gemini error for manual fallback.
+    const failedBackupResult = await submitScreenshotForParse({
+      image: new Blob([TINY_PNG_BYTES], { type: "image/png" }),
+      mimeType: "image/png",
+      capturedAt: "2026-12-08T10:25:00+08:00",
+      ocrBackupFn: async () => "   ",
+      fetchFn: mockFetch,
+    });
+    expect(failedBackupResult).toMatchObject({
+      ok: false,
+      status: 503,
+      code: "GEMINI_UNAVAILABLE",
       fallbackToManual: true,
     });
   });
@@ -277,5 +376,90 @@ describe("parse-client", () => {
       expect(confirmed.snapshot.raw_parsed_json).toEqual(rawParsed);
     }
     expect(snapshots).toHaveLength(1);
+  });
+
+  it("submitParsedMeterBatchClient auto-creates new meters and logs screenshot snapshots", async () => {
+    const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+    let createdCounter = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const parsedBody = init?.body ? JSON.parse(String(init.body)) : null;
+      calls.push({ url, method: init?.method, body: parsedBody });
+
+      if (url === "/api/quotas") {
+        createdCounter += 1;
+        return new Response(
+          JSON.stringify({
+            quota: {
+              id: `q-new-${createdCounter}`,
+              name: parsedBody.name,
+              type: parsedBody.type,
+              window_minutes: parsedBody.window_minutes,
+              remaining_value: parsedBody.remaining_value,
+              max_value: parsedBody.max_value,
+              resets_at: parsedBody.resets_at,
+              notified_at: null,
+              updated_at: "2026-12-08T00:00:00.000Z",
+              account_ids: parsedBody.account_ids,
+            },
+          }),
+          { status: 201 },
+        );
+      }
+
+      if (url.endsWith("/confirm")) {
+        const quotaId = url.split("/")[3];
+        return new Response(
+          JSON.stringify({
+            quota: { id: quotaId, remaining_value: parsedBody.remaining_value },
+            snapshot: { id: `snap-${quotaId}`, source: "screenshot" },
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response("Not found", { status: 404 });
+    };
+
+    const result = await submitParsedMeterBatchClient({
+      accountId: "acc-gemini",
+      rawParsedJson: { provider: "Gemini" },
+      fetchFn: mockFetch,
+      items: [
+        {
+          mode: "create",
+          name: "Gemini Models - 5h limit",
+          meterType: "rolling",
+          remainingValue: 61,
+          maxValue: 100,
+          resetsAtIso: "2026-12-07T19:28:54.000Z",
+        },
+        {
+          mode: "update",
+          quotaId: "q-existing-weekly",
+          remainingValue: 30,
+          maxValue: 100,
+          resetsAtIso: "2026-12-13T13:11:54.000Z",
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      createdCount: 1,
+      updatedCount: 1,
+    });
+    expect(calls.map((c) => c.url)).toEqual([
+      "/api/quotas",
+      "/api/quotas/q-new-1/confirm",
+      "/api/quotas/q-existing-weekly/confirm",
+    ]);
+    expect(calls[0].body).toMatchObject({
+      name: "Gemini Models - 5h limit",
+      type: "rolling",
+      window_minutes: 300,
+      account_ids: ["acc-gemini"],
+    });
   });
 });

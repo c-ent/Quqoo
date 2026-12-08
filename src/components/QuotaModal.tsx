@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { Calendar, Clock, Coins, Link2, Plus, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link2, Plus } from "lucide-react";
 import type { AccountWithQuotas, QuotaWithAccountIds } from "@/data/repository";
 import { getDefaultMeterPreset } from "@/domain/providers";
-import { QUOTA_TYPES, type QuotaType } from "@/domain/quota";
+import { resolveAccountDisplay } from "@/domain/privacy";
+import {
+  QUOTA_TYPES,
+  formatRemainingPercent,
+  type QuotaType,
+} from "@/domain/quota";
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from "@/lib/datetime-local";
+import { useHideEmails } from "@/lib/privacy-client";
+import { MODAL_BODY_CLASSES, MODAL_FOOTER_CLASSES, ModalFrame } from "./ModalFrame";
 
 export interface QuotaFormSubmitValues {
   name: string;
@@ -32,24 +39,18 @@ export interface QuotaModalProps {
   onClose: () => void;
 }
 
-const TYPE_META: Record<
-  QuotaType,
-  { label: string; description: string; icon: typeof Clock }
-> = {
+const TYPE_META: Record<QuotaType, { label: string; description: string }> = {
   rolling: {
-    label: "Rolling",
-    description: "Session window (e.g. 5h)",
-    icon: Clock,
+    label: "Session window",
+    description: "Resets a fixed number of hours after you start or hit the limit.",
   },
   weekly: {
-    label: "Weekly",
-    description: "Fixed periodic reset",
-    icon: Calendar,
+    label: "Scheduled reset",
+    description: "Resets on a fixed day and time regardless of usage.",
   },
   credits: {
-    label: "Credits",
-    description: "Numeric credit pool",
-    icon: Coins,
+    label: "Credit balance",
+    description: "Fixed pool of credits without a recurring reset timer.",
   },
 };
 
@@ -67,6 +68,7 @@ export function QuotaModal({
   onLinkExistingQuota,
   onClose,
 }: QuotaModalProps) {
+  const hideEmails = useHideEmails();
   const initialType: QuotaType = editingQuota?.type ?? "rolling";
   const defaultPreset = getDefaultMeterPreset(initialType);
 
@@ -90,25 +92,6 @@ export function QuotaModal({
   );
   const [extraAccountIds, setExtraAccountIds] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, busy, onClose]);
-
-  if (!open) {
-    return null;
-  }
 
   const accountById = new Map(allAccounts.map((acc) => [acc.id, acc]));
   const linkablePools = targetAccount
@@ -141,7 +124,7 @@ export function QuotaModal({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setValidationError("Meter name is required.");
+      setValidationError("Limit name is required.");
       return;
     }
 
@@ -161,7 +144,7 @@ export function QuotaModal({
     if (type === "rolling") {
       const parsedWindow = Number(windowMinutes);
       if (!Number.isInteger(parsedWindow) || parsedWindow <= 0) {
-        setValidationError("Rolling window duration must be a positive whole number of minutes.");
+        setValidationError("Reset window duration must be a positive whole number of minutes.");
         return;
       }
       parsedWindowMinutes = parsedWindow;
@@ -208,113 +191,80 @@ export function QuotaModal({
     editingQuota?.account_ids
       .map((id) => accountById.get(id))
       .filter((acc): acc is AccountWithQuotas => Boolean(acc))
-      .map((acc) => `${acc.provider}: ${acc.label}`) ?? [];
+      .map((acc) => `${acc.provider} · ${resolveAccountDisplay(acc, hideEmails).inlineLabel}`) ??
+    [];
+
+  const parsedRemNum = Number(remainingValue);
+  const parsedMaxNum = Number(maxValue);
+  const livePercentText =
+    Number.isFinite(parsedRemNum) &&
+    Number.isFinite(parsedMaxNum) &&
+    parsedMaxNum > 0 &&
+    parsedRemNum >= 0
+      ? formatRemainingPercent(Math.min(100, Math.max(0, (parsedRemNum / parsedMaxNum) * 100)))
+      : null;
+
+  const subtitle =
+    mode === "edit"
+      ? (editingQuota?.name ?? undefined)
+      : targetAccount
+        ? `${targetAccount.provider} · ${resolveAccountDisplay(targetAccount, hideEmails).inlineLabel}`
+        : undefined;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) {
-          onClose();
-        }
-      }}
+    <ModalFrame
+      open={open}
+      title={mode === "edit" ? "Edit limit" : "Set up limit"}
+      subtitle={subtitle}
+      titleId="quota-modal-title"
+      closeLabel="Close quota limit modal"
+      busy={busy}
+      maxWidthClass="max-w-lg"
+      onClose={onClose}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="quota-modal-title"
-        className="my-auto w-full max-w-xl rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6 shadow-2xl"
-      >
-        <div className="mb-5 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-          <div>
-            <h2
-              id="quota-modal-title"
-              className="text-lg font-semibold text-[var(--ink-primary)]"
-            >
-              {mode === "edit"
-                ? `Edit meter: ${editingQuota?.name ?? ""}`
-                : `Attach quota meter${targetAccount ? ` to ${targetAccount.label}` : ""}`}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-              {mode === "edit"
-                ? "Update meter limits, type, or reset timestamp."
-                : "Create a new meter or link an existing shared meter pool."}
-            </p>
-          </div>
+      {tab === "link" && mode === "create" && targetAccount ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className={`${MODAL_BODY_CLASSES} space-y-4`}>
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1">
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={false}
+                onClick={() => setTab("new")}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                New limit
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed
+                onClick={() => setTab("link")}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+              >
+                <Link2 className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                Share existing ({linkablePools.length})
+              </button>
+            </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="Close quota meter modal"
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)] disabled:opacity-50"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+            {displayError ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+              >
+                {displayError}
+              </div>
+            ) : null}
 
-        {mode === "create" && targetAccount ? (
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1">
-            <button
-              type="button"
-              disabled={busy}
-              aria-pressed={tab === "new"}
-              onClick={() => setTab("new")}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${
-                tab === "new"
-                  ? "bg-[var(--accent-primary)] font-semibold text-[var(--surface-canvas)]"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New meter
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              aria-pressed={tab === "link"}
-              onClick={() => setTab("link")}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition-colors ${
-                tab === "link"
-                  ? "bg-[var(--accent-primary)] font-semibold text-[var(--surface-canvas)]"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <Link2 className="h-4 w-4" aria-hidden="true" />
-              Link shared pool ({linkablePools.length})
-            </button>
-          </div>
-        ) : null}
-
-        {displayError ? (
-          <div
-            role="alert"
-            className="mb-4 rounded-lg border border-[var(--status-cooling)] bg-[var(--status-cooling-bg)] px-4 py-3 text-sm text-[var(--status-cooling-ink)]"
-          >
-            {displayError}
-          </div>
-        ) : null}
-
-        {mode === "edit" && linkedLabelsForEditing.length > 1 ? (
-          <div className="mb-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-3 text-xs text-[var(--ink-secondary)]">
-            <span className="font-semibold text-[var(--accent-primary)]">
-              Shared pool ({linkedLabelsForEditing.length} accounts):
-            </span>{" "}
-            Edits immediately update {linkedLabelsForEditing.join(", ")}.
-          </div>
-        ) : null}
-
-        {tab === "link" && mode === "create" && targetAccount ? (
-          <div className="space-y-4">
             {linkablePools.length === 0 ? (
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-5 text-center text-sm text-[var(--ink-secondary)]">
-                No other quota meters are available to link yet. Switch to{" "}
-                <span className="font-semibold text-[var(--ink-primary)]">New meter</span> to
+              <div className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-inset)] px-5 py-8 text-center text-xs text-[var(--ink-secondary)]">
+                No other limits available to share yet. Switch to{" "}
+                <span className="font-semibold text-[var(--ink-primary)]">New limit</span> to
                 create one.
               </div>
             ) : (
-              <ul className="space-y-2.5">
+              <ul className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
                 {linkablePools.map((pool) => {
                   const linkedAccounts = pool.account_ids
                     .map((id) => accountById.get(id))
@@ -323,23 +273,25 @@ export function QuotaModal({
                   return (
                     <li
                       key={pool.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5 sm:flex-row sm:items-center"
+                      className="flex flex-col justify-between gap-3 px-3.5 py-3 sm:flex-row sm:items-center"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-[var(--ink-primary)]">
+                          <span className="text-xs font-semibold text-[var(--ink-primary)]">
                             {pool.name}
                           </span>
-                          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-0.5 text-xs capitalize text-[var(--ink-secondary)]">
-                            {pool.type}
-                          </span>
-                          <span className="text-xs tabular-nums text-[var(--ink-secondary)]">
-                            {pool.remaining_value} / {pool.max_value}
+                          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                            {pool.type} · {pool.remaining_value}/{pool.max_value}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                        <p className="mt-0.5 truncate text-[11px] text-[var(--ink-secondary)]">
                           {linkedAccounts.length > 0
-                            ? `Linked to: ${linkedAccounts.map((a) => `${a.provider} · ${a.label}`).join(", ")}`
+                            ? linkedAccounts
+                                .map(
+                                  (a) =>
+                                    `${a.provider} · ${resolveAccountDisplay(a, hideEmails).inlineLabel}`,
+                                )
+                                .join(", ")
                             : "Unlinked pool"}
                         </p>
                       </div>
@@ -348,36 +300,87 @@ export function QuotaModal({
                         type="button"
                         disabled={busy}
                         onClick={() => onLinkExistingQuota(pool.id, targetAccount.id)}
-                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--surface-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
                       >
-                        <Link2 className="h-4 w-4" aria-hidden="true" />
-                        Link pool
+                        <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Link
                       </button>
                     </li>
                   );
                 })}
               </ul>
             )}
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
-              >
-                Close
-              </button>
-            </div>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium text-[var(--ink-primary)]">Meter type</legend>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+
+          <div className={MODAL_FOOTER_CLASSES}>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          noValidate
+        >
+          <div className={`${MODAL_BODY_CLASSES} space-y-5`}>
+            {mode === "create" && targetAccount ? (
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-pressed
+                  onClick={() => setTab("new")}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  New limit
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={false}
+                  onClick={() => setTab("link")}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)]"
+                >
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Share existing ({linkablePools.length})
+                </button>
+              </div>
+            ) : null}
+
+            {displayError ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
+              >
+                {displayError}
+              </div>
+            ) : null}
+
+            {mode === "edit" && linkedLabelsForEditing.length > 1 ? (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-3.5 py-2.5 text-xs text-[var(--ink-secondary)]">
+                <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                <span>
+                  Shared across {linkedLabelsForEditing.length} accounts (
+                  {linkedLabelsForEditing.join(", ")}).
+                </span>
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+                Reset style
+              </span>
+              <div className="grid grid-cols-1 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 sm:grid-cols-3">
                 {QUOTA_TYPES.map((quotaType) => {
                   const meta = TYPE_META[quotaType];
-                  const Icon = meta.icon;
                   const active = type === quotaType;
 
                   return (
@@ -387,35 +390,28 @@ export function QuotaModal({
                       disabled={busy}
                       aria-pressed={active}
                       onClick={() => handleTypeSelect(quotaType)}
-                      className={`flex min-h-11 flex-col items-start justify-center rounded-lg border px-3 py-2 text-left transition-colors ${
+                      className={`inline-flex min-h-11 items-center justify-center rounded-md px-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
                         active
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--surface-canvas)]"
-                          : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
+                          ? "border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
+                          : "border border-transparent font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                        {meta.label}
-                      </span>
-                      <span
-                        className={`mt-0.5 text-[11px] ${
-                          active ? "text-[var(--surface-canvas)]" : "text-[var(--ink-secondary)]"
-                        }`}
-                      >
-                        {meta.description}
-                      </span>
+                      {meta.label}
                     </button>
                   );
                 })}
               </div>
-            </fieldset>
+              <p className="text-[11px] text-[var(--ink-tertiary)]">
+                {TYPE_META[type].description}
+              </p>
+            </div>
 
             <div>
               <label
                 htmlFor="quota-name-input"
-                className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
+                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
               >
-                Meter name
+                Limit name
               </label>
               <input
                 id="quota-name-input"
@@ -429,7 +425,7 @@ export function QuotaModal({
                 disabled={busy}
                 maxLength={120}
                 required
-                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
               />
             </div>
 
@@ -437,9 +433,9 @@ export function QuotaModal({
               <div>
                 <label
                   htmlFor="quota-window-input"
-                  className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
+                  className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
                 >
-                  Rolling window (minutes)
+                  Reset window <span className="font-normal text-[var(--ink-tertiary)]">(minutes)</span>
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -451,80 +447,98 @@ export function QuotaModal({
                     value={windowMinutes}
                     onChange={(event) => setWindowMinutes(event.target.value)}
                     disabled={busy}
-                    className="min-h-11 w-32 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="min-h-11 w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                   />
                   {[
-                    { label: "3h (180m)", minutes: "180" },
-                    { label: "5h (300m)", minutes: "300" },
-                    { label: "24h (1440m)", minutes: "1440" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.minutes}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setWindowMinutes(preset.minutes)}
-                      className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium transition-colors ${
-                        windowMinutes === preset.minutes
-                          ? "border-[var(--accent-primary)] bg-[var(--surface-elevated)] text-[var(--accent-primary)]"
-                          : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                    { label: "3h · 180m", minutes: "180" },
+                    { label: "5h · 300m", minutes: "300" },
+                    { label: "24h · 1440m", minutes: "1440" },
+                  ].map((preset) => {
+                    const active = windowMinutes === preset.minutes;
+                    return (
+                      <button
+                        key={preset.minutes}
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={active}
+                        onClick={() => setWindowMinutes(preset.minutes)}
+                        className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium tabular-nums transition-colors ${
+                          active
+                            ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
+                            : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="quota-remaining-input"
-                  className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
-                >
-                  Remaining value
-                </label>
-                <input
-                  id="quota-remaining-input"
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={remainingValue}
-                  onChange={(event) => setRemainingValue(event.target.value)}
-                  disabled={busy}
-                  required
-                  className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--ink-secondary)]">Capacity</span>
+                {livePercentText ? (
+                  <span
+                    className="font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]"
+                    style={{ fontFamily: "var(--font-mono)" }}
+                  >
+                    {livePercentText} remaining
+                  </span>
+                ) : null}
               </div>
 
-              <div>
-                <label
-                  htmlFor="quota-max-input"
-                  className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
-                >
-                  Max capacity
-                </label>
-                <input
-                  id="quota-max-input"
-                  type="number"
-                  min={0.01}
-                  step="any"
-                  value={maxValue}
-                  onChange={(event) => setMaxValue(event.target.value)}
-                  disabled={busy}
-                  required
-                  className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="quota-remaining-input"
+                    className="mb-1 block text-[11px] text-[var(--ink-tertiary)]"
+                  >
+                    Remaining
+                  </label>
+                  <input
+                    id="quota-remaining-input"
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={remainingValue}
+                    onChange={(event) => setRemainingValue(event.target.value)}
+                    disabled={busy}
+                    required
+                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="quota-max-input"
+                    className="mb-1 block text-[11px] text-[var(--ink-tertiary)]"
+                  >
+                    Max limit
+                  </label>
+                  <input
+                    id="quota-max-input"
+                    type="number"
+                    min={0.01}
+                    step="any"
+                    value={maxValue}
+                    onChange={(event) => setMaxValue(event.target.value)}
+                    disabled={busy}
+                    required
+                    className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
             <div>
               <label
                 htmlFor="quota-resets-input"
-                className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
+                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
               >
                 Next reset time{" "}
-                <span className="font-normal text-[var(--ink-secondary)]">(optional, local time)</span>
+                <span className="font-normal text-[var(--ink-tertiary)]">(optional, local time)</span>
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -533,14 +547,14 @@ export function QuotaModal({
                   value={resetsAtLocal}
                   onChange={(event) => setResetsAtLocal(event.target.value)}
                   disabled={busy}
-                  className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="min-h-11 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm tabular-nums text-[var(--ink-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                 />
                 {resetsAtLocal ? (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => setResetsAtLocal("")}
-                    className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
                   >
                     Clear
                   </button>
@@ -549,63 +563,69 @@ export function QuotaModal({
             </div>
 
             {mode === "create" && otherAccounts.length > 0 ? (
-              <fieldset className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
-                <legend className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
-                  <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-                  Share this meter with other accounts (optional)
-                </legend>
-                <div className="space-y-2">
+              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
+                <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Share with other accounts{" "}
+                  <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+                </span>
+                <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
                   {otherAccounts.map((account) => {
                     const checked = extraAccountIds.includes(account.id);
                     return (
                       <label
                         key={account.id}
-                        className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm transition-colors hover:border-[var(--accent-primary)]"
+                        className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
+                          checked
+                            ? "bg-[var(--surface-elevated)]"
+                            : "hover:bg-[var(--surface-elevated)]/50"
+                        }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={busy}
-                          onChange={() => toggleExtraAccount(account.id)}
-                          className="h-4 w-4 accent-[var(--accent-primary)]"
-                        />
-                        <span className="font-medium text-[var(--ink-primary)]">
-                          {account.label}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={busy}
+                            onChange={() => toggleExtraAccount(account.id)}
+                            className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
+                          />
+                          <span className="truncate font-medium text-[var(--ink-primary)]">
+                            {resolveAccountDisplay(account, hideEmails).inlineLabel}
+                          </span>
                         </span>
-                        <span className="text-xs text-[var(--ink-secondary)]">
+                        <span className="shrink-0 text-[11px] text-[var(--ink-tertiary)]">
                           {account.provider}
                         </span>
                       </label>
                     );
                   })}
                 </div>
-              </fieldset>
+              </div>
             ) : null}
+          </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--surface-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
-              >
-                {busy
-                  ? "Saving meter..."
-                  : mode === "edit"
-                    ? "Save meter"
-                    : "Create meter"}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          <div className={MODAL_FOOTER_CLASSES}>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+            >
+              {busy
+                ? "Saving..."
+                : mode === "edit"
+                  ? "Save changes"
+                  : "Create limit"}
+            </button>
+          </div>
+        </form>
+      )}
+    </ModalFrame>
   );
 }

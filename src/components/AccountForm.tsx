@@ -1,9 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Link2 } from "lucide-react";
+import { Check } from "lucide-react";
 import type { AccountRecord, QuotaWithAccountIds } from "@/data/repository";
-import { PROVIDER_PRESETS, isPresetProvider } from "@/domain/providers";
+import {
+  PROVIDER_PRESETS,
+  getDefaultStarterQuotaForProvider,
+  isPresetProvider,
+} from "@/domain/providers";
+import type { QuotaType } from "@/domain/quota";
+import { MODAL_BODY_CLASSES, MODAL_FOOTER_CLASSES } from "./ModalFrame";
+import { ProviderIcon } from "./ProviderIcon";
+
+export interface InitialStarterQuota {
+  name: string;
+  type: QuotaType;
+  window_minutes: number | null;
+  remaining_value: number;
+  max_value: number;
+}
 
 export interface AccountFormSubmitValues {
   provider: string;
@@ -11,6 +26,7 @@ export interface AccountFormSubmitValues {
   profile_hint: string | null;
   notes: string | null;
   link_quota_ids?: string[];
+  initial_quota?: InitialStarterQuota | null;
 }
 
 export interface AccountFormProps {
@@ -25,6 +41,7 @@ export interface AccountFormProps {
 }
 
 const CUSTOM_PROVIDER_KEY = "__custom__";
+type StarterTrackerChoice = "auto" | "weekly" | "credits" | "none";
 
 export function AccountForm({
   mode,
@@ -49,15 +66,44 @@ export function AccountForm({
   const [profileHint, setProfileHint] = useState<string>(initialAccount?.profile_hint ?? "");
   const [notes, setNotes] = useState<string>(initialAccount?.notes ?? "");
   const [selectedPoolIds, setSelectedPoolIds] = useState<string[]>([]);
+  const [starterChoice, setStarterChoice] = useState<StarterTrackerChoice>("auto");
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const resolvedProvider =
-    selectedPreset === CUSTOM_PROVIDER_KEY ? customProvider.trim() : selectedPreset;
+  const isCustomProvider = selectedPreset === CUSTOM_PROVIDER_KEY;
+  const resolvedProvider = isCustomProvider ? customProvider.trim() : selectedPreset;
+  const recommendedStarter = getDefaultStarterQuotaForProvider(
+    resolvedProvider || PROVIDER_PRESETS[0],
+  );
 
   const togglePoolId = (quotaId: string) => {
     setSelectedPoolIds((prev) =>
       prev.includes(quotaId) ? prev.filter((id) => id !== quotaId) : [...prev, quotaId],
     );
+  };
+
+  const resolveInitialQuota = (): InitialStarterQuota | null => {
+    if (mode !== "create" || selectedPoolIds.length > 0 || starterChoice === "none") {
+      return null;
+    }
+    if (starterChoice === "weekly") {
+      return {
+        name: "Weekly Limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      };
+    }
+    if (starterChoice === "credits") {
+      return {
+        name: "AI Credits",
+        type: "credits",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      };
+    }
+    return recommendedStarter;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -71,12 +117,13 @@ export function AccountForm({
 
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
-      setValidationError("Account label is required.");
+      setValidationError("Name or email is required.");
       return;
     }
 
     const trimmedHint = profileHint.trim();
     const trimmedNotes = notes.trim();
+    const initialQuota = resolveInitialQuota();
 
     await onSubmit({
       provider: resolvedProvider,
@@ -86,208 +133,300 @@ export function AccountForm({
       ...(mode === "create" && selectedPoolIds.length > 0
         ? { link_quota_ids: selectedPoolIds }
         : {}),
+      ...(mode === "create" ? { initial_quota: initialQuota } : {}),
     });
   };
 
   const displayError = validationError ?? serverError;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      {displayError ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-[var(--status-cooling)] bg-[var(--status-cooling-bg)] px-4 py-3 text-sm text-[var(--status-cooling-ink)]"
-        >
-          {displayError}
-        </div>
-      ) : null}
-
-      <fieldset className="space-y-2.5">
-        <legend className="text-sm font-medium text-[var(--ink-primary)]">Provider</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {PROVIDER_PRESETS.map((preset) => {
-            const active = selectedPreset === preset;
-            return (
-              <button
-                key={preset}
-                type="button"
-                disabled={busy}
-                aria-pressed={active}
-                onClick={() => setSelectedPreset(preset)}
-                className={`inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
-                  active
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] font-semibold text-[var(--surface-canvas)]"
-                    : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
-                }`}
-              >
-                {preset}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={selectedPreset === CUSTOM_PROVIDER_KEY}
-            onClick={() => setSelectedPreset(CUSTOM_PROVIDER_KEY)}
-            className={`inline-flex min-h-11 items-center justify-center rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
-              selectedPreset === CUSTOM_PROVIDER_KEY
-                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] font-semibold text-[var(--surface-canvas)]"
-                : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
-            }`}
+    <form
+      onSubmit={handleSubmit}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      noValidate
+    >
+      <div className={`${MODAL_BODY_CLASSES} space-y-5`}>
+        {displayError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-3.5 py-2.5 text-xs text-[var(--status-cooling-ink)]"
           >
-            Custom provider
-          </button>
-        </div>
-
-        {selectedPreset === CUSTOM_PROVIDER_KEY ? (
-          <div className="pt-1">
-            <label
-              htmlFor="custom-provider-input"
-              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
-            >
-              Custom provider name
-            </label>
-            <input
-              id="custom-provider-input"
-              type="text"
-              value={customProvider}
-              onChange={(event) => setCustomProvider(event.target.value)}
-              placeholder="e.g. Perplexity, Windsurf, Poe"
-              disabled={busy}
-              maxLength={100}
-              required
-              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
-            />
+            {displayError}
           </div>
         ) : null}
-      </fieldset>
 
-      <div>
-        <label
-          htmlFor="account-label-input"
-          className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
-        >
-          Account label
-        </label>
-        <input
-          id="account-label-input"
-          type="text"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-          placeholder="e.g. Personal #1, Work #2, Claude Code"
-          disabled={busy}
-          maxLength={120}
-          required
-          className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
-        />
-      </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[var(--ink-secondary)]">Provider</span>
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={isCustomProvider}
+              onClick={() =>
+                setSelectedPreset(isCustomProvider ? PROVIDER_PRESETS[0] : CUSTOM_PROVIDER_KEY)
+              }
+              className={`inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium transition-colors ${
+                isCustomProvider
+                  ? "text-[var(--ink-primary)] underline underline-offset-4"
+                  : "text-[var(--accent-text)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {isCustomProvider ? "Use preset" : "Custom provider"}
+            </button>
+          </div>
 
-      <div>
-        <label
-          htmlFor="profile-hint-input"
-          className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
-        >
-          Profile hint <span className="font-normal text-[var(--ink-secondary)]">(optional)</span>
-        </label>
-        <input
-          id="profile-hint-input"
-          type="text"
-          value={profileHint}
-          onChange={(event) => setProfileHint(event.target.value)}
-          placeholder="e.g. Chrome: Work, --profile personal, dev+ai@example.com"
-          disabled={busy}
-          maxLength={240}
-          className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 font-mono text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
-          style={{ fontFamily: "var(--font-mono)" }}
-        />
-        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-          Non-sensitive quick-switch hint shown with a 1-click copy button on the card. Leave empty to hide the copy button.
-        </p>
-      </div>
-
-      <div>
-        <label
-          htmlFor="account-notes-input"
-          className="mb-1.5 block text-sm font-medium text-[var(--ink-primary)]"
-        >
-          Notes <span className="font-normal text-[var(--ink-secondary)]">(optional)</span>
-        </label>
-        <textarea
-          id="account-notes-input"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          placeholder="Plan tier, billing cycle, or surface notes"
-          disabled={busy}
-          maxLength={1000}
-          rows={2}
-          className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 py-2.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
-        />
-      </div>
-
-      {mode === "create" && availablePools.length > 0 ? (
-        <fieldset className="space-y-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
-          <legend className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
-            <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-            Link to existing shared meter pools (optional)
-          </legend>
-          <div className="space-y-2">
-            {availablePools.map((pool) => {
-              const checked = selectedPoolIds.includes(pool.id);
-              const linkedLabels = pool.account_ids
-                .map((id) => accountLabelById?.get(id))
-                .filter((name): name is string => Boolean(name));
-
-              return (
-                <label
-                  key={pool.id}
-                  className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm transition-colors hover:border-[var(--accent-primary)]"
-                >
-                  <span className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={busy}
-                      onChange={() => togglePoolId(pool.id)}
-                      className="h-4 w-4 accent-[var(--accent-primary)]"
+          {isCustomProvider ? (
+            <div>
+              <label htmlFor="custom-provider-input" className="sr-only">
+                Custom provider name
+              </label>
+              <input
+                id="custom-provider-input"
+                type="text"
+                value={customProvider}
+                onChange={(event) => setCustomProvider(event.target.value)}
+                placeholder="e.g. Perplexity, Windsurf, Poe"
+                disabled={busy}
+                maxLength={100}
+                required
+                className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {PROVIDER_PRESETS.map((preset) => {
+                const active = selectedPreset === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={active}
+                    onClick={() => setSelectedPreset(preset)}
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                      active
+                        ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    <ProviderIcon
+                      provider={preset}
+                      className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]"
                     />
-                    <span>
-                      <span className="font-medium text-[var(--ink-primary)]">{pool.name}</span>
-                      <span className="ml-2 text-xs text-[var(--ink-secondary)]">
-                        ({pool.type} · {pool.remaining_value}/{pool.max_value})
+                    <span className="truncate">{preset}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="account-label-input"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+            >
+              Name or email
+            </label>
+            <input
+              id="account-label-input"
+              type="text"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              placeholder="e.g. name@gmail.com, Personal"
+              disabled={busy}
+              maxLength={120}
+              required
+              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="profile-hint-input"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+            >
+              Alias or profile hint{" "}
+              <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+            </label>
+            <input
+              id="profile-hint-input"
+              type="text"
+              value={profileHint}
+              onChange={(event) => setProfileHint(event.target.value)}
+              placeholder="e.g. Main, Chrome: Work, or email"
+              disabled={busy}
+              maxLength={240}
+              className="min-h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="account-notes-input"
+            className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+          >
+            Notes <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+          </label>
+          <textarea
+            id="account-notes-input"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Plan tier, billing cycle, or surface notes"
+            disabled={busy}
+            maxLength={1000}
+            rows={2}
+            className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--border-strong)] focus:outline-none"
+          />
+        </div>
+
+        {mode === "create" && selectedPoolIds.length === 0 ? (
+          <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+            <span className="block text-xs font-medium text-[var(--ink-secondary)]">
+              Starting limit
+            </span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    id: "auto" as const,
+                    title: recommendedStarter.name,
+                    subtitle:
+                      recommendedStarter.type === "rolling" && recommendedStarter.window_minutes
+                        ? `${Math.round(recommendedStarter.window_minutes / 60)}h session · ${recommendedStarter.max_value}/${recommendedStarter.max_value}`
+                        : `${recommendedStarter.type} · ${recommendedStarter.max_value}/${recommendedStarter.max_value}`,
+                  },
+                  {
+                    id: "weekly" as const,
+                    title: "Weekly reset",
+                    subtitle: "Scheduled · 100%",
+                  },
+                  {
+                    id: "credits" as const,
+                    title: "Credit balance",
+                    subtitle: "Fixed pool · 100 credits",
+                  },
+                  {
+                    id: "none" as const,
+                    title: "Skip for now",
+                    subtitle: "Add via paste later",
+                  },
+                ]
+              ).map((option) => {
+                const active = starterChoice === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={active}
+                    onClick={() => setStarterChoice(option.id)}
+                    className={`flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                      active
+                        ? "border-[var(--ink-primary)] bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-medium text-[var(--ink-primary)]">
+                        {option.title}
+                      </span>
+                      <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
+                        {option.subtitle}
                       </span>
                     </span>
-                  </span>
-                  {linkedLabels.length > 0 ? (
-                    <span className="text-xs text-[var(--ink-secondary)]">
-                      {linkedLabels.join(", ")}
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
+                    {active ? (
+                      <Check
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </fieldset>
-      ) : null}
+        ) : null}
 
-      <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+        {mode === "create" && availablePools.length > 0 ? (
+          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                Share an existing limit{" "}
+                <span className="font-normal text-[var(--ink-tertiary)]">(optional)</span>
+              </span>
+              {selectedPoolIds.length > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums text-[var(--accent-text)]">
+                  {selectedPoolIds.length} linked
+                </span>
+              ) : null}
+            </div>
+            <div className="max-h-36 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
+              {availablePools.map((pool) => {
+                const checked = selectedPoolIds.includes(pool.id);
+                const linkedLabels = pool.account_ids
+                  .map((id) => accountLabelById?.get(id))
+                  .filter((name): name is string => Boolean(name));
+
+                return (
+                  <label
+                    key={pool.id}
+                    className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
+                      checked
+                        ? "bg-[var(--surface-elevated)]"
+                        : "hover:bg-[var(--surface-elevated)]/50"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={busy}
+                        onChange={() => togglePoolId(pool.id)}
+                        className="h-4 w-4 shrink-0 accent-[var(--accent-text)]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-[var(--ink-primary)]">
+                          {pool.name}
+                        </span>
+                        {linkedLabels.length > 0 ? (
+                          <span className="block truncate text-[11px] text-[var(--ink-tertiary)]">
+                            {linkedLabels.join(", ")}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                      {pool.remaining_value}/{pool.max_value}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className={MODAL_FOOTER_CLASSES}>
         <button
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--surface-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
         >
           {busy
             ? mode === "create"
-              ? "Saving account..."
-              : "Updating account..."
+              ? "Saving..."
+              : "Updating..."
             : mode === "create"
               ? "Create account"
               : "Save changes"}

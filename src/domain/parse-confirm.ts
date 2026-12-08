@@ -1,5 +1,10 @@
-import type { ParsedQuotaResult } from "./parse";
-import { computeRemainingPercent, parseTimestamp, type QuotaMeter } from "./quota";
+import { getParsedMeters, type ParsedMeterItem, type ParsedQuotaResult } from "./parse";
+import {
+  computeRemainingPercent,
+  parseTimestamp,
+  type QuotaMeter,
+  type QuotaType,
+} from "./quota";
 
 export interface ConfirmAccountCandidate<TMeter extends QuotaMeter = QuotaMeter> {
   id: string;
@@ -60,8 +65,7 @@ function round2(value: number): number {
 }
 
 function formatNumberInput(value: number): string {
-  const rounded = round2(value);
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+  return String(round2(value));
 }
 
 function normalizeMatchText(value: string | null | undefined): string {
@@ -222,6 +226,387 @@ export function matchMeterForParsedQuota<TMeter extends QuotaMeter>(options: {
   return quotas[0];
 }
 
+export const CREATE_NEW_METER_TARGET = "__create__";
+
+export interface MeterPlanDraft {
+  key: string;
+  selected: boolean;
+  targetQuotaId: string;
+  name: string;
+  meterType: QuotaType;
+  remainingText: string;
+  maxText: string;
+  percentText: string;
+  resetsAtIso: string | null;
+  relativeResetText: string | null;
+}
+
+export type ValidatedMeterPlanItem =
+  | {
+      mode: "update";
+      quotaId: string;
+      remainingValue: number;
+      maxValue: number;
+      resetsAtIso: string | null;
+    }
+  | {
+      mode: "create";
+      name: string;
+      meterType: QuotaType;
+      remainingValue: number;
+      maxValue: number;
+      resetsAtIso: string | null;
+    };
+
+export type MultiMeterValidationResult =
+  | {
+      ok: true;
+      accountId: string;
+      items: ValidatedMeterPlanItem[];
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+const METER_NAME_STOPWORDS = new Set([
+  "limit",
+  "limits",
+  "quota",
+  "quotas",
+  "model",
+  "models",
+  "usage",
+  "left",
+  "remaining",
+  "window",
+  "cap",
+  "and",
+  "the",
+  "for",
+]);
+
+const FAMILY_GROUP_TOKENS = new Set([
+  "gemini",
+  "claude",
+  "gpt",
+  "openai",
+  "codex",
+  "copilot",
+  "cursor",
+  "antigravity",
+]);
+
+const WINDOW_GROUP_TOKENS = new Set([
+  "5h",
+  "weekly",
+  "monthly",
+  "daily",
+  "credits",
+]);
+
+function tokenizeMeterName(value: string | null | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  return value
+    .toLowerCase()
+    .split(/[^a-z0-9]+/i)
+    .map((token) => token.trim())
+    .filter((token) => token.length > 0 && !METER_NAME_STOPWORDS.has(token));
+}
+
+function defaultMeterNameForParsed(
+  provider: string | null | undefined,
+  meterType: QuotaType,
+): string {
+  const prefix = provider?.trim() ? `${provider.trim()} ` : "";
+  if (meterType === "rolling") {
+    return `${prefix}5h limit`;
+  }
+  if (meterType === "weekly") {
+    return `${prefix}Weekly limit`;
+  }
+  return `${prefix}Credits`;
+}
+
+/**
+ * Matches a single detected meter from a multi-meter screenshot to an existing meter
+ * on the account, avoiding collisions with already-assigned meter IDs.
+ */
+export function matchMeterForParsedItem<TMeter extends QuotaMeter>(options: {
+  quotas: readonly TMeter[];
+  item: ParsedMeterItem;
+  excludeQuotaIds?: ReadonlySet<string>;
+}): TMeter | null {
+  const candidates = options.excludeQuotaIds
+    ? options.quotas.filter((meter) => !options.excludeQuotaIds!.has(meter.id))
+    : options.quotas;
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  const normalizedItemName = normalizeMatchText(options.item.name);
+  if (!normalizedItemName) {
+    return matchMeterForParsedQuota({
+      quotas: candidates,
+      parsed: {
+        provider: null,
+        account_identifier: null,
+        meter_type: options.item.meter_type,
+        remaining_value: options.item.remaining_value,
+        max_value: options.item.max_value,
+        quota_percent_remaining: options.item.quota_percent_remaining,
+        resets_at: options.item.resets_at,
+        relative_reset_text: options.item.relative_reset_text,
+        confidence: "high",
+        notes: null,
+        captured_at: "",
+      },
+    });
+  }
+
+  const itemTokens = tokenizeMeterName(options.item.name);
+  const itemTokenSet = new Set(itemTokens);
+  const itemFamilyTokens = itemTokens.filter((t) => FAMILY_GROUP_TOKENS.has(t));
+  const itemWindowTokens = itemTokens.filter((t) => WINDOW_GROUP_TOKENS.has(t));
+
+  let bestMeter: TMeter | null = null;
+  let bestScore = 0;
+
+  for (const candidate of candidates) {
+    const normalizedCandidateName = normalizeMatchText(candidate.name);
+    if (normalizedCandidateName === normalizedItemName) {
+      return candidate;
+    }
+
+    const candidateTokens = tokenizeMeterName(candidate.name);
+    const candidateTokenSet = new Set(candidateTokens);
+
+    let sharedTokens = 0;
+    for (const token of itemTokenSet) {
+      if (candidateTokenSet.has(token)) {
+        sharedTokens += 1;
+      }
+    }
+
+    if (sharedTokens === 0) {
+      continue;
+    }
+
+    const candidateFamily = candidateTokens.filter((t) => FAMILY_GROUP_TOKENS.has(t));
+    const hasFamilyConflict =
+      itemFamilyTokens.length > 0 &&
+      candidateFamily.length > 0 &&
+      (itemFamilyTokens.some((token) => !candidateTokenSet.has(token)) ||
+        candidateFamily.some((token) => !itemTokenSet.has(token)));
+    if (hasFamilyConflict) {
+      continue;
+    }
+
+    const candidateWindow = candidateTokens.filter((t) => WINDOW_GROUP_TOKENS.has(t));
+    const hasWindowConflict =
+      itemWindowTokens.length > 0 &&
+      candidateWindow.length > 0 &&
+      itemWindowTokens.some(
+        (token) => !candidateTokenSet.has(token) && candidateWindow.some((c) => c !== token),
+      );
+    if (hasWindowConflict) {
+      continue;
+    }
+
+    const typeBonus =
+      options.item.meter_type && candidate.type === options.item.meter_type ? 10 : 0;
+    const score = sharedTokens * 15 + typeBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestMeter = candidate;
+    }
+  }
+
+  return bestMeter;
+}
+
+/**
+ * Builds editable confirmation plans for all detected meters (supporting both existing-meter
+ * updates and auto-creating missing meters on the selected account).
+ */
+export function buildInitialMeterPlans(options: {
+  account: ConfirmAccountCandidate<QuotaMeter> | null;
+  parsed: ParsedQuotaResult | null;
+  now: Date;
+}): MeterPlanDraft[] {
+  const { account, parsed, now } = options;
+  const quotas = account?.quotas ?? [];
+  const parsedMeters = getParsedMeters(parsed);
+
+  if (parsedMeters.length === 0) {
+    const matched = account
+      ? matchMeterForParsedQuota({ quotas, parsed })
+      : null;
+    const derived = deriveInitialConfirmValues({ parsed, meter: matched, now });
+    const meterType: QuotaType = matched?.type ?? parsed?.meter_type ?? "rolling";
+    return [
+      {
+        key: "meter-0",
+        selected: true,
+        targetQuotaId: matched?.id ?? CREATE_NEW_METER_TARGET,
+        name: matched?.name ?? defaultMeterNameForParsed(parsed?.provider, meterType),
+        meterType,
+        remainingText: derived.remainingText,
+        maxText: derived.maxText,
+        percentText: derived.percentText,
+        resetsAtIso: derived.resetsAtIso,
+        relativeResetText: parsed?.relative_reset_text ?? null,
+      },
+    ];
+  }
+
+  const usedQuotaIds = new Set<string>();
+  return parsedMeters.map((item, index) => {
+    const matched =
+      account && quotas.length > 0
+        ? matchMeterForParsedItem({
+            quotas,
+            item,
+            excludeQuotaIds: usedQuotaIds,
+          })
+        : null;
+
+    if (matched) {
+      usedQuotaIds.add(matched.id);
+    }
+
+    const itemAsParsed: ParsedQuotaResult = {
+      provider: parsed?.provider ?? null,
+      account_identifier: parsed?.account_identifier ?? null,
+      meter_type: item.meter_type,
+      remaining_value: item.remaining_value,
+      max_value: item.max_value,
+      quota_percent_remaining: item.quota_percent_remaining,
+      resets_at: item.resets_at,
+      relative_reset_text: item.relative_reset_text,
+      confidence: parsed?.confidence ?? "high",
+      notes: parsed?.notes ?? null,
+      captured_at: parsed?.captured_at ?? now.toISOString(),
+    };
+
+    const derived = deriveInitialConfirmValues({
+      parsed: itemAsParsed,
+      meter: matched,
+      now,
+    });
+    const meterType: QuotaType = matched?.type ?? item.meter_type ?? "rolling";
+
+    return {
+      key: `meter-${index}`,
+      selected: true,
+      targetQuotaId: matched?.id ?? CREATE_NEW_METER_TARGET,
+      name:
+        item.name ??
+        matched?.name ??
+        defaultMeterNameForParsed(parsed?.provider, meterType),
+      meterType,
+      remainingText: derived.remainingText,
+      maxText: derived.maxText,
+      percentText: derived.percentText,
+      resetsAtIso: derived.resetsAtIso,
+      relativeResetText: item.relative_reset_text,
+    };
+  });
+}
+
+/**
+ * Validates a list of meter plan drafts before creating/updating quota meters.
+ */
+export function validateMultiMeterPlans(input: {
+  accountId: string;
+  plans: readonly MeterPlanDraft[];
+}): MultiMeterValidationResult {
+  const accountId = input.accountId.trim();
+  if (!accountId) {
+    return { ok: false, error: "Select an account before confirming." };
+  }
+
+  const selected = input.plans.filter((plan) => plan.selected);
+  if (selected.length === 0) {
+    return { ok: false, error: "Select at least one meter to save." };
+  }
+
+  const seenQuotaIds = new Set<string>();
+  const items: ValidatedMeterPlanItem[] = [];
+
+  for (const plan of selected) {
+    const label = plan.name.trim() || "Selected meter";
+
+    if (!plan.remainingText.trim()) {
+      return { ok: false, error: `${label}: remaining value is required.` };
+    }
+    const remainingValue = Number(plan.remainingText);
+    if (!Number.isFinite(remainingValue) || remainingValue < 0) {
+      return { ok: false, error: `${label}: remaining value must be 0 or greater.` };
+    }
+
+    if (!plan.maxText.trim()) {
+      return { ok: false, error: `${label}: max capacity is required.` };
+    }
+    const maxValue = Number(plan.maxText);
+    if (!Number.isFinite(maxValue) || maxValue <= 0) {
+      return { ok: false, error: `${label}: max capacity must be greater than 0.` };
+    }
+
+    let normalizedResetIso: string | null = null;
+    if (plan.resetsAtIso !== null && plan.resetsAtIso !== "") {
+      const parsedReset = parseTimestamp(plan.resetsAtIso);
+      if (!parsedReset) {
+        return { ok: false, error: `${label}: reset timestamp must be valid.` };
+      }
+      normalizedResetIso = parsedReset.toISOString();
+    }
+
+    if (plan.targetQuotaId === CREATE_NEW_METER_TARGET) {
+      const trimmedName = plan.name.trim();
+      if (!trimmedName || !/[a-z0-9]/i.test(trimmedName)) {
+        return { ok: false, error: "Enter a descriptive name for every new meter you create." };
+      }
+      items.push({
+        mode: "create",
+        name: trimmedName,
+        meterType: plan.meterType,
+        remainingValue,
+        maxValue,
+        resetsAtIso: normalizedResetIso,
+      });
+    } else {
+      const quotaId = plan.targetQuotaId.trim();
+      if (!quotaId) {
+        return { ok: false, error: `${label}: choose a target meter or Create new.` };
+      }
+      if (seenQuotaIds.has(quotaId)) {
+        return {
+          ok: false,
+          error: "Each existing meter can only be updated once per confirmation.",
+        };
+      }
+      seenQuotaIds.add(quotaId);
+      items.push({
+        mode: "update",
+        quotaId,
+        remainingValue,
+        maxValue,
+        resetsAtIso: normalizedResetIso,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    accountId,
+    items,
+  };
+}
+
 /**
  * Determines whether the confirmation toast should automatically open in edit mode with an error/warning banner.
  */
@@ -241,7 +626,7 @@ export function assessParsedQuotaConfidence(
     return {
       editModeByDefault: true,
       reason: "parse_error",
-      message: "Screenshot parser returned no data. Enter quota values manually.",
+      message: "Usage extractor returned no data. Enter quota values manually.",
     };
   }
 
@@ -251,7 +636,7 @@ export function assessParsedQuotaConfidence(
       reason: "low_confidence",
       message:
         parsed.notes ??
-        "Gemini reported low confidence for this screenshot. Review or edit values before confirming.",
+        "Text extractor had low confidence for this input. Review or edit values before confirming.",
     };
   }
 

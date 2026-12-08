@@ -1,22 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Bell,
-  BellRing,
   CheckCircle2,
-  Crosshair,
   Database,
-  Gauge,
-  History,
   Layers,
   LayoutGrid,
   ListChecks,
   Loader2,
   Plus,
+  Search,
+  Sparkles,
+  Upload,
   X,
 } from "lucide-react";
 import type {
@@ -24,21 +21,26 @@ import type {
   AccountWithQuotas,
   QuotaWithAccountIds,
 } from "@/data/repository";
-import { hasActiveRollingWindow, type QuotaAction } from "@/domain/actions";
+import { type QuotaAction } from "@/domain/actions";
 import {
   findEligibleResetNotifications,
   type ResetNotificationSettings,
 } from "@/domain/notifications";
 import type { ParsedQuotaResult } from "@/domain/parse";
-import { groupAccountsByProvider } from "@/domain/providers";
+import { redactEmailText, resolveAccountDisplay } from "@/domain/privacy";
 import {
+  groupAccountsByProvider,
+  scopeAccountsAndQuotasByProvider,
+} from "@/domain/providers";
+import {
+  applyMeterHierarchyToBuckets,
   groupAccountsNextReady,
-  groupQuotasByStatus,
   projectQuota,
+  sortProjectedMetersByHierarchy,
   type NextReadyAccountBucket,
-  type ProjectedQuota,
   type QuotaStatus,
 } from "@/domain/quota";
+import { readApiError } from "@/lib/api-error";
 import {
   formatLocalIsoTimestamp,
   resolvePasteTargetAccount,
@@ -53,19 +55,26 @@ import {
   triggerResetNotificationsClient,
 } from "@/lib/notifications-client";
 import {
-  confirmParsedQuotaClient,
+  submitParsedMeterBatchClient,
   submitScreenshotForParse,
+  submitTextForParse,
 } from "@/lib/parse-client";
-import { AccountCard } from "./AccountCard";
+import { useHideEmails } from "@/lib/privacy-client";
+import { AccountCard, FLEET_MATRIX_GRID_CLASSES } from "./AccountCard";
 import type { AccountFormSubmitValues } from "./AccountForm";
 import { AccountModal } from "./AccountModal";
+import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { NotificationsModal } from "./NotificationsModal";
 import {
   ParseConfirmToast,
+  type ParseConfirmCreateAccountPayload,
   type ParseConfirmSubmitPayload,
 } from "./ParseConfirmToast";
 import { QuotaModal, type QuotaFormSubmitValues } from "./QuotaModal";
+import { ProviderIcon } from "./ProviderIcon";
+import { MobileQuickUpdateBar, ResetTimeline } from "./ResetTimeline";
+import { ScreenshotPasteModal } from "./ScreenshotPasteModal";
 
 export interface AccountsWorkspaceProps {
   initialAccounts: AccountWithQuotas[];
@@ -79,12 +88,14 @@ type EnrichedAccount = Omit<AccountWithQuotas, "quotas"> & {
   quotas: QuotaWithAccountIds[];
 };
 
+type StatusFilter = "all" | QuotaStatus | "unconfigured";
+
 type PasteStatusState =
   | { phase: "idle" }
   | {
       phase: "processing";
       pasteId: number;
-      step: "compressing" | "parsing";
+      step: "compressing" | "vision" | "ocr" | "parsing";
       targetAccountId: string | null;
       targetLabel: string;
       targetSource: "selected" | "hovered" | "auto";
@@ -98,7 +109,7 @@ type PasteStatusState =
       targetLabel: string;
       targetSource: "selected" | "hovered" | "auto";
       capturedAt: string;
-      compressionSummary: string;
+      compressionSummary?: string;
       parsed: ParsedQuotaResult;
     }
   | {
@@ -114,46 +125,17 @@ type PasteStatusState =
       fallbackToManual: boolean;
     };
 
-const SECTION_STYLE: Record<
-  QuotaStatus,
-  { badgeClass: string; borderClass: string }
-> = {
+const SECTION_STYLE: Record<QuotaStatus, { dotClass: string }> = {
   Available: {
-    badgeClass: "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]",
-    borderClass: "border-[var(--status-available)]/40",
+    dotClass: "bg-[var(--status-available)]",
   },
   Low: {
-    badgeClass: "bg-[var(--status-low-bg)] text-[var(--status-low-ink)]",
-    borderClass: "border-[var(--status-low)]/40",
+    dotClass: "bg-[var(--status-low)]",
   },
   "Cooling Down": {
-    badgeClass: "bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]",
-    borderClass: "border-[var(--status-cooling)]/40",
+    dotClass: "bg-[var(--status-cooling)]",
   },
 };
-
-async function readApiError(response: Response, fallback: string): Promise<string> {
-  try {
-    const payload = (await response.json()) as {
-      error?: string;
-      issues?: Array<{ message?: string }>;
-    };
-    if (payload.issues && payload.issues.length > 0) {
-      const messages = payload.issues
-        .map((issue) => issue.message)
-        .filter((msg): msg is string => Boolean(msg));
-      if (messages.length > 0) {
-        return messages.join(" ");
-      }
-    }
-    if (payload.error) {
-      return payload.error;
-    }
-  } catch {
-    // Ignore non-JSON response bodies and use fallback message.
-  }
-  return fallback;
-}
 
 export function AccountsWorkspace({
   initialAccounts,
@@ -168,7 +150,10 @@ export function AccountsWorkspace({
   const [quotas, setQuotas] = useState<QuotaWithAccountIds[]>(initialQuotas);
   const [bannerError, setBannerError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
-  const [viewMode, setViewMode] = useState<"next-ready" | "by-provider">("next-ready");
+  const [viewMode, setViewMode] = useState<"next-ready" | "by-provider">("by-provider");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [providerFilter, setProviderFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedPasteAccountId, setSelectedPasteAccountId] = useState<string | null>(null);
   const [hoveredPasteAccountId, setHoveredPasteAccountId] = useState<string | null>(null);
   const [pasteState, setPasteState] = useState<PasteStatusState>({ phase: "idle" });
@@ -179,7 +164,9 @@ export function AccountsWorkspace({
   );
   const [notificationSettingsLoaded, setNotificationSettingsLoaded] = useState(false);
   const [resetAlertNotice, setResetAlertNotice] = useState<string | null>(null);
+  const hideEmails = useHideEmails();
   const pasteSeqRef = useRef(0);
+  const emptyUploadInputRef = useRef<HTMLInputElement | null>(null);
   const inFlightResetIdsRef = useRef<Set<string>>(new Set());
   const retryAfterByQuotaIdRef = useRef<Map<string, number>>(new Map());
 
@@ -230,23 +217,19 @@ export function AccountsWorkspace({
   });
 
   const [confirmState, setConfirmState] = useState<
-    | { kind: "delete-account"; account: AccountWithQuotas }
-    | { kind: "delete-quota"; quota: QuotaWithAccountIds }
-    | {
-        kind: "overwrite-rolling-window";
-        account: AccountWithQuotas;
-        quota: QuotaWithAccountIds;
-        activeCountdown: string | null;
-        activeResetIso: string;
-      }
+    | { kind: "delete-account"; account: AccountWithQuotas; error?: string | null }
+    | { kind: "delete-quota"; quota: QuotaWithAccountIds; error?: string | null }
     | null
   >(null);
+  const [screenshotModalAccount, setScreenshotModalAccount] =
+    useState<AccountWithQuotas | null>(null);
 
   const hasOpenDialog =
     accountModalState.open ||
     quotaModalState.open ||
     confirmState !== null ||
-    notificationsModalOpen;
+    notificationsModalOpen ||
+    screenshotModalAccount !== null;
   const hasConfirmToastOpen =
     pasteState.phase === "parsed" || pasteState.phase === "error";
 
@@ -270,26 +253,16 @@ export function AccountsWorkspace({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedPasteAccountId, hasOpenDialog, hasConfirmToastOpen]);
 
-  useEffect(() => {
-    const handleGlobalPaste = (event: ClipboardEvent) => {
-      const decision = shouldHandleGlobalPaste({
-        target: event.target,
-        hasOpenDialog,
-        clipboardData: event.clipboardData,
-      });
-
-      if (!decision.handle) {
-        return;
-      }
-
-      event.preventDefault();
-
+  const processScreenshotFile = useCallback(
+    (file: Blob, overrideAccount?: AccountWithQuotas | null) => {
       const capturedAt = formatLocalIsoTimestamp(new Date());
-      const resolvedTarget = resolvePasteTargetAccount({
-        selectedAccountId: selectedPasteAccountId,
-        hoveredAccountId: hoveredPasteAccountId,
-        accounts,
-      });
+      const resolvedTarget = overrideAccount
+        ? { account: overrideAccount, source: "selected" as const }
+        : resolvePasteTargetAccount({
+            selectedAccountId: selectedPasteAccountId,
+            hoveredAccountId: hoveredPasteAccountId,
+            accounts,
+          });
 
       const targetAccount = resolvedTarget.account;
       const targetAccountId = targetAccount?.id ?? null;
@@ -314,7 +287,7 @@ export function AccountsWorkspace({
       void (async () => {
         let compressionSummary: string | undefined;
         try {
-          const compressed = await compressImageForParse(decision.file);
+          const compressed = await compressImageForParse(file);
           if (requestSeq !== pasteSeqRef.current) {
             return;
           }
@@ -327,7 +300,7 @@ export function AccountsWorkspace({
           setPasteState({
             phase: "processing",
             pasteId: requestSeq,
-            step: "parsing",
+            step: "vision",
             targetAccountId,
             targetLabel,
             targetSource: resolvedTarget.source,
@@ -346,6 +319,21 @@ export function AccountsWorkspace({
                   providerHint: targetAccount.provider,
                 }
               : undefined,
+            onOcrFallback: () => {
+              if (requestSeq !== pasteSeqRef.current) {
+                return;
+              }
+              setPasteState({
+                phase: "processing",
+                pasteId: requestSeq,
+                step: "ocr",
+                targetAccountId,
+                targetLabel,
+                targetSource: resolvedTarget.source,
+                capturedAt,
+                compressionSummary,
+              });
+            },
           });
 
           if (requestSeq !== pasteSeqRef.current) {
@@ -398,11 +386,141 @@ export function AccountsWorkspace({
           });
         }
       })();
+    },
+    [accounts, hoveredPasteAccountId, selectedPasteAccountId],
+  );
+
+  const processPastedText = useCallback(
+    (rawText: string, overrideAccount?: AccountWithQuotas | null) => {
+      const capturedAt = formatLocalIsoTimestamp(new Date());
+      const resolvedTarget = overrideAccount
+        ? { account: overrideAccount, source: "selected" as const }
+        : resolvePasteTargetAccount({
+            selectedAccountId: selectedPasteAccountId,
+            hoveredAccountId: hoveredPasteAccountId,
+            accounts,
+          });
+
+      const targetAccount = resolvedTarget.account;
+      const targetAccountId = targetAccount?.id ?? null;
+      const targetLabel = targetAccount
+        ? `${targetAccount.provider} · ${targetAccount.label}`
+        : "Auto-match";
+
+      const requestSeq = pasteSeqRef.current + 1;
+      pasteSeqRef.current = requestSeq;
+      const summary = `${rawText.trim().length} chars text`;
+
+      setConfirmToastError(null);
+      setPasteState({
+        phase: "processing",
+        pasteId: requestSeq,
+        step: "parsing",
+        targetAccountId,
+        targetLabel,
+        targetSource: resolvedTarget.source,
+        capturedAt,
+        compressionSummary: summary,
+      });
+
+      void (async () => {
+        try {
+          const result = await submitTextForParse({
+            text: rawText,
+            capturedAt,
+            accountContext: targetAccount
+              ? {
+                  accountId: targetAccount.id,
+                  accountLabel: targetAccount.label,
+                  providerHint: targetAccount.provider,
+                }
+              : undefined,
+          });
+
+          if (requestSeq !== pasteSeqRef.current) {
+            return;
+          }
+
+          if (!result.ok) {
+            setPasteState({
+              phase: "error",
+              pasteId: requestSeq,
+              targetAccountId,
+              targetLabel,
+              targetSource: resolvedTarget.source,
+              capturedAt,
+              compressionSummary: summary,
+              code: result.code,
+              error: result.error,
+              fallbackToManual: result.fallbackToManual,
+            });
+            return;
+          }
+
+          setPasteState({
+            phase: "parsed",
+            pasteId: requestSeq,
+            targetAccountId,
+            targetLabel,
+            targetSource: resolvedTarget.source,
+            capturedAt,
+            compressionSummary: summary,
+            parsed: result.parsed,
+          });
+        } catch (error) {
+          if (requestSeq !== pasteSeqRef.current) {
+            return;
+          }
+          setPasteState({
+            phase: "error",
+            pasteId: requestSeq,
+            targetAccountId,
+            targetLabel,
+            targetSource: resolvedTarget.source,
+            capturedAt,
+            compressionSummary: summary,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Unable to extract quota from pasted text.",
+            fallbackToManual: true,
+          });
+        }
+      })();
+    },
+    [accounts, hoveredPasteAccountId, selectedPasteAccountId],
+  );
+
+  useEffect(() => {
+    const handleGlobalPaste = (event: ClipboardEvent) => {
+      const decision = shouldHandleGlobalPaste({
+        target: event.target,
+        hasOpenDialog,
+        hasTargetedAccount: Boolean(selectedPasteAccountId || hoveredPasteAccountId),
+        clipboardData: event.clipboardData,
+      });
+
+      if (!decision.handle) {
+        return;
+      }
+
+      event.preventDefault();
+      if (decision.kind === "image") {
+        processScreenshotFile(decision.file);
+      } else {
+        processPastedText(decision.text);
+      }
     };
 
     window.addEventListener("paste", handleGlobalPaste);
     return () => window.removeEventListener("paste", handleGlobalPaste);
-  }, [accounts, hasOpenDialog, hoveredPasteAccountId, selectedPasteAccountId]);
+  }, [
+    hasOpenDialog,
+    hoveredPasteAccountId,
+    processPastedText,
+    processScreenshotFile,
+    selectedPasteAccountId,
+  ]);
 
   const now = useMemo(() => new Date(nowMs), [nowMs]);
 
@@ -530,8 +648,14 @@ export function AccountsWorkspace({
 
   const quotaById = useMemo(() => new Map(quotas.map((q) => [q.id, q])), [quotas]);
   const accountLabelById = useMemo(
-    () => new Map(accounts.map((acc) => [acc.id, `${acc.provider} · ${acc.label}`])),
-    [accounts],
+    () =>
+      new Map(
+        accounts.map((acc) => [
+          acc.id,
+          `${acc.provider} · ${resolveAccountDisplay(acc, hideEmails).inlineLabel}`,
+        ]),
+      ),
+    [accounts, hideEmails],
   );
   const enrichedAccounts = useMemo<EnrichedAccount[]>(
     () =>
@@ -548,19 +672,95 @@ export function AccountsWorkspace({
     [accounts, quotaById],
   );
 
-  const nextReady = useMemo(
-    () => groupAccountsNextReady(enrichedAccounts, now),
-    [enrichedAccounts, now],
-  );
-  const groupedMeters = useMemo(() => groupQuotasByStatus(quotas, now), [quotas, now]);
-  const providerGroups = useMemo(
+  // Fleet-wide provider groups & provider-scoped workspace counts
+  const allProviderGroups = useMemo(
     () => groupAccountsByProvider(enrichedAccounts),
     [enrichedAccounts],
   );
-  const sharedPoolCount = useMemo(
-    () => quotas.filter((quota) => quota.account_ids.length > 1).length,
-    [quotas],
+  const providerScope = useMemo(
+    () => scopeAccountsAndQuotasByProvider(enrichedAccounts, quotas, providerFilter),
+    [enrichedAccounts, providerFilter, quotas],
   );
+  const activeProviderFilter = providerScope.activeProvider;
+  const providerScopedAccounts = providerScope.accounts;
+  const providerScopedQuotas = providerScope.quotas;
+
+  const statusNextReady = useMemo(
+    () => groupAccountsNextReady(providerScopedAccounts, now),
+    [providerScopedAccounts, now],
+  );
+  const sharedPoolCount = useMemo(
+    () => providerScopedQuotas.filter((quota) => quota.account_ids.length > 1).length,
+    [providerScopedQuotas],
+  );
+
+  const handleSelectProviderFilter = useCallback(
+    (nextProvider: string) => {
+      setProviderFilter(nextProvider);
+      if (nextProvider !== "all") {
+        setSelectedPasteAccountId((prev) => {
+          if (!prev) {
+            return null;
+          }
+          const target = accounts.find((acc) => acc.id === prev);
+          return target && target.provider.trim() === nextProvider ? prev : null;
+        });
+        setHoveredPasteAccountId((prev) => {
+          if (!prev) {
+            return null;
+          }
+          const target = accounts.find((acc) => acc.id === prev);
+          return target && target.provider.trim() === nextProvider ? prev : null;
+        });
+      }
+    },
+    [accounts],
+  );
+
+  // Filtered accounts for workspace display
+  const filteredAccounts = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) {
+      return providerScopedAccounts;
+    }
+    return providerScopedAccounts.filter(
+      (account) =>
+        account.provider.toLowerCase().includes(query) ||
+        account.label.toLowerCase().includes(query) ||
+        (account.profile_hint?.toLowerCase().includes(query) ?? false) ||
+        (account.notes?.toLowerCase().includes(query) ?? false) ||
+        account.quotas.some((meter) => meter.name.toLowerCase().includes(query)),
+    );
+  }, [providerScopedAccounts, searchQuery]);
+
+  const nextReady = useMemo(() => {
+    const grouped = groupAccountsNextReady(filteredAccounts, now);
+    return {
+      available: applyMeterHierarchyToBuckets(grouped.available, {
+        sortBucketsByLeadingPercent: true,
+      }),
+      low: applyMeterHierarchyToBuckets(grouped.low),
+      coolingDown: applyMeterHierarchyToBuckets(grouped.coolingDown),
+      unconfigured: grouped.unconfigured,
+    };
+  }, [filteredAccounts, now]);
+  const providerGroups = useMemo(
+    () => groupAccountsByProvider(filteredAccounts),
+    [filteredAccounts],
+  );
+
+  const hasInlineProviderBar = allProviderGroups.length > 1;
+  const showActiveFilterBanner =
+    statusFilter !== "all" ||
+    searchQuery.trim() !== "" ||
+    (!hasInlineProviderBar && activeProviderFilter !== "all");
+
+  const clearWorkspaceFilters = () => {
+    setStatusFilter("all");
+    setProviderFilter("all");
+    setSearchQuery("");
+  };
+
   const activePasteTarget = useMemo(
     () =>
       resolvePasteTargetAccount({
@@ -642,6 +842,30 @@ export function AccountsWorkspace({
     });
   };
 
+  const openScreenshotPasteModal = useCallback((account: AccountWithQuotas) => {
+    setSelectedPasteAccountId(account.id);
+    setScreenshotModalAccount(account);
+  }, []);
+
+  const closeAccountModal = useCallback(() => {
+    setAccountModalState({
+      open: false,
+      mode: "create",
+      account: null,
+      error: null,
+    });
+  }, []);
+
+  const closeQuotaModal = useCallback(() => {
+    setQuotaModalState({
+      open: false,
+      mode: "create",
+      targetAccount: null,
+      editingQuota: null,
+      error: null,
+    });
+  }, []);
+
   const handleAccountSubmit = async (values: AccountFormSubmitValues) => {
     setBusy(true);
     setBannerError(null);
@@ -651,11 +875,12 @@ export function AccountsWorkspace({
         ? `/api/accounts/${encodeURIComponent(accountModalState.account!.id)}`
         : "/api/accounts";
       const method = isEdit ? "PATCH" : "POST";
+      const { initial_quota, ...accountPayload } = values;
 
       const response = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(accountPayload),
       });
 
       if (!response.ok) {
@@ -664,13 +889,31 @@ export function AccountsWorkspace({
         return;
       }
 
+      if (!isEdit && initial_quota && (!values.link_quota_ids || values.link_quota_ids.length === 0)) {
+        const createdPayload = (await response.json()) as { account?: { id: string } };
+        const createdAccountId = createdPayload.account?.id;
+        if (createdAccountId) {
+          const quotaResponse = await fetch("/api/quotas", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...initial_quota,
+              resets_at: null,
+              account_ids: [createdAccountId],
+            }),
+          });
+          if (!quotaResponse.ok) {
+            const quotaMessage = await readApiError(
+              quotaResponse,
+              "Account created, but default limit tracker could not be attached.",
+            );
+            setBannerError(quotaMessage);
+          }
+        }
+      }
+
       await refreshData();
-      setAccountModalState({
-        open: false,
-        mode: "create",
-        account: null,
-        error: null,
-      });
+      closeAccountModal();
     } catch (error) {
       setAccountModalState((prev) => ({
         ...prev,
@@ -698,13 +941,7 @@ export function AccountsWorkspace({
       }
 
       await refreshData();
-      setQuotaModalState({
-        open: false,
-        mode: "create",
-        targetAccount: null,
-        editingQuota: null,
-        error: null,
-      });
+      closeQuotaModal();
     } catch (error) {
       setQuotaModalState((prev) => ({
         ...prev,
@@ -739,13 +976,7 @@ export function AccountsWorkspace({
       }
 
       await refreshData();
-      setQuotaModalState({
-        open: false,
-        mode: "create",
-        targetAccount: null,
-        editingQuota: null,
-        error: null,
-      });
+      closeQuotaModal();
     } catch (error) {
       setQuotaModalState((prev) => ({
         ...prev,
@@ -773,13 +1004,7 @@ export function AccountsWorkspace({
       }
 
       await refreshData();
-      setQuotaModalState({
-        open: false,
-        mode: "create",
-        targetAccount: null,
-        editingQuota: null,
-        error: null,
-      });
+      closeQuotaModal();
     } catch (error) {
       setQuotaModalState((prev) => ({
         ...prev,
@@ -819,7 +1044,6 @@ export function AccountsWorkspace({
     account: AccountWithQuotas,
     quota: QuotaWithAccountIds,
     action: QuotaAction,
-    overwriteActiveWindow = false,
   ) => {
     setBusy(true);
     setBannerError(null);
@@ -830,33 +1054,8 @@ export function AccountsWorkspace({
         body: JSON.stringify({
           action,
           account_id: account.id,
-          overwrite_active_window: overwriteActiveWindow,
         }),
       });
-
-      if (response.status === 409) {
-        const conflictPayload = (await response.json()) as {
-          code?: string;
-          active_resets_at?: string;
-        };
-        if (
-          conflictPayload.code === "ACTIVE_WINDOW_CONFIRMATION_REQUIRED" &&
-          conflictPayload.active_resets_at
-        ) {
-          const projected = projectQuota(
-            { ...quota, resets_at: conflictPayload.active_resets_at },
-            new Date(),
-          );
-          setConfirmState({
-            kind: "overwrite-rolling-window",
-            account,
-            quota,
-            activeCountdown: projected.countdown,
-            activeResetIso: conflictPayload.active_resets_at,
-          });
-          return;
-        }
-      }
 
       if (!response.ok) {
         const message = await readApiError(response, "Unable to apply quota action.");
@@ -875,26 +1074,8 @@ export function AccountsWorkspace({
     }
   };
 
-  const handleStartSession = (
-    account: AccountWithQuotas,
-    projected: ProjectedQuota<QuotaWithAccountIds>,
-  ) => {
-    if (hasActiveRollingWindow(projected.meter, now) && projected.resetsAt) {
-      setConfirmState({
-        kind: "overwrite-rolling-window",
-        account,
-        quota: projected.meter,
-        activeCountdown: projected.countdown,
-        activeResetIso: projected.resetsAt.toISOString(),
-      });
-      return;
-    }
-
-    void executeQuotaAction(account, projected.meter, "start_session", false);
-  };
-
   const handleHitLimit = (account: AccountWithQuotas, quota: QuotaWithAccountIds) => {
-    void executeQuotaAction(account, quota, "hit_limit", false);
+    void executeQuotaAction(account, quota, "hit_limit");
   };
 
   const handleConfirmParsedScreenshot = async (payload: ParseConfirmSubmitPayload) => {
@@ -902,16 +1083,16 @@ export function AccountsWorkspace({
     setConfirmToastError(null);
     setBannerError(null);
     try {
-      const result = await confirmParsedQuotaClient({
-        quotaId: payload.quotaId,
+      const result = await submitParsedMeterBatchClient({
         accountId: payload.accountId,
-        remainingValue: payload.remainingValue,
-        maxValue: payload.maxValue,
-        resetsAt: payload.resetsAt,
+        items: payload.items,
         rawParsedJson: payload.rawParsedJson,
       });
 
       if (!result.ok) {
+        if (result.partialSuccess) {
+          await refreshData();
+        }
         setConfirmToastError(result.error);
         return;
       }
@@ -930,6 +1111,60 @@ export function AccountsWorkspace({
     }
   };
 
+  const handleCreateAccountAndConfirmParsedScreenshot = async (
+    payload: ParseConfirmCreateAccountPayload,
+  ) => {
+    setBusy(true);
+    setConfirmToastError(null);
+    setBannerError(null);
+    try {
+      const accountResponse = await fetch("/api/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: payload.provider,
+          label: payload.label,
+        }),
+      });
+
+      if (!accountResponse.ok) {
+        const message = await readApiError(accountResponse, "Unable to create account.");
+        setConfirmToastError(message);
+        return;
+      }
+
+      const createdPayload = (await accountResponse.json()) as { account?: { id: string } };
+      const accountId = createdPayload.account?.id;
+      if (!accountId) {
+        setConfirmToastError("Account was created, but its ID was missing in the response.");
+        return;
+      }
+
+      const result = await submitParsedMeterBatchClient({
+        accountId,
+        items: payload.items,
+        rawParsedJson: payload.rawParsedJson,
+      });
+
+      await refreshData();
+      if (!result.ok) {
+        setConfirmToastError(result.error);
+        return;
+      }
+
+      setPasteState({ phase: "idle" });
+      setConfirmToastError(null);
+    } catch (error) {
+      setConfirmToastError(
+        error instanceof Error
+          ? error.message
+          : "Unable to create account and save screenshot update.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCancelParsedScreenshot = useCallback(() => {
     setPasteState({ phase: "idle" });
     setConfirmToastError(null);
@@ -940,18 +1175,9 @@ export function AccountsWorkspace({
       return;
     }
 
-    if (confirmState.kind === "overwrite-rolling-window") {
-      await executeQuotaAction(
-        confirmState.account,
-        confirmState.quota,
-        "start_session",
-        true,
-      );
-      return;
-    }
-
     setBusy(true);
     setBannerError(null);
+    setConfirmState((prev) => (prev ? { ...prev, error: null } : null));
     try {
       const endpoint =
         confirmState.kind === "delete-account"
@@ -961,7 +1187,7 @@ export function AccountsWorkspace({
       const response = await fetch(endpoint, { method: "DELETE" });
       if (!response.ok) {
         const message = await readApiError(response, "Delete failed.");
-        setBannerError(message);
+        setConfirmState((prev) => (prev ? { ...prev, error: message } : null));
         return;
       }
 
@@ -975,17 +1201,64 @@ export function AccountsWorkspace({
       await refreshData();
       setConfirmState(null);
     } catch (error) {
-      setBannerError(error instanceof Error ? error.message : "Delete failed.");
+      const message = error instanceof Error ? error.message : "Delete failed.";
+      setConfirmState((prev) => (prev ? { ...prev, error: message } : null));
     } finally {
       setBusy(false);
     }
   };
 
+  const renderMatrixHeader = () => (
+    <div
+      aria-hidden="true"
+      className={`hidden border-b border-[var(--border-subtle)] bg-[var(--surface-inset)]/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-tertiary)] md:grid md:items-center md:gap-3 ${FLEET_MATRIX_GRID_CLASSES}`}
+    >
+      <span>Account</span>
+      <span>Limit</span>
+      <span>Remaining</span>
+      <span>Resets</span>
+      <span className="text-right">Actions</span>
+    </div>
+  );
+
+  const renderAccountCard = (
+    key: string,
+    account: EnrichedAccount,
+    projectedMeters: ReturnType<typeof sortProjectedMetersByHierarchy<QuotaWithAccountIds>>,
+    hideProvider = false,
+  ) => (
+    <AccountCard
+      key={key}
+      account={account}
+      projectedMeters={projectedMeters}
+      accountLabelById={accountLabelById}
+      isPasteTarget={activePasteAccount?.id === account.id}
+      hideProvider={hideProvider}
+      onSelectPasteTarget={setSelectedPasteAccountId}
+      onClearPasteTarget={() => setSelectedPasteAccountId(null)}
+      onHoverStart={handleCardHoverStart}
+      onHoverEnd={handleCardHoverEnd}
+      onEditAccount={openEditAccount}
+      onDeleteAccount={(acc) =>
+        setConfirmState({ kind: "delete-account", account: acc })
+      }
+      onAddQuota={openCreateQuota}
+      onEditQuota={openEditQuota}
+      onUnlinkQuota={handleUnlinkQuota}
+      onDeleteQuota={(quota) =>
+        setConfirmState({ kind: "delete-quota", quota })
+      }
+      onUpdateFromScreenshot={openScreenshotPasteModal}
+      onHitLimit={handleHitLimit}
+      busy={busy}
+    />
+  );
+
   const renderNextReadySection = (
     id: string,
     title: string,
-    status: QuotaStatus,
     subtitle: string,
+    status: QuotaStatus,
     buckets: NextReadyAccountBucket<EnrichedAccount, QuotaWithAccountIds>[],
     emptyLabel: string,
   ) => {
@@ -996,491 +1269,773 @@ export function AccountsWorkspace({
       <section
         key={id}
         aria-labelledby={`next-ready-heading-${id}`}
-        className="space-y-3"
+        className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles.badgeClass}`}
-            >
-              {status}
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`h-2 w-2 rounded-full ${styles.dotClass}`} aria-hidden="true" />
             <h2
               id={`next-ready-heading-${id}`}
-              className="text-base font-semibold text-[var(--ink-primary)]"
+              className="text-sm font-semibold text-[var(--ink-primary)]"
             >
               {title}
             </h2>
-            <span className="text-xs text-[var(--ink-secondary)]">{subtitle}</span>
+            <span className="text-xs text-[var(--ink-tertiary)]">{subtitle}</span>
           </div>
-          <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-            {meterCount} {meterCount === 1 ? "meter" : "meters"} · {buckets.length}{" "}
-            {buckets.length === 1 ? "card" : "cards"}
+
+          <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+            {meterCount} {meterCount === 1 ? "limit" : "limits"} · {buckets.length}{" "}
+            {buckets.length === 1 ? "account" : "accounts"}
           </span>
         </div>
 
         {buckets.length === 0 ? (
-          <div
-            className={`rounded-xl border border-dashed bg-[var(--surface-card)] px-4 py-4 text-xs text-[var(--ink-secondary)] ${styles.borderClass}`}
-          >
-            {emptyLabel}
-          </div>
+          <div className="px-4 py-5 text-xs text-[var(--ink-tertiary)]">{emptyLabel}</div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {buckets.map((bucket) => (
-              <AccountCard
-                key={`${id}-${bucket.account.id}`}
-                account={bucket.account}
-                projectedMeters={bucket.meters}
-                accountLabelById={accountLabelById}
-                isPasteTarget={activePasteAccount?.id === bucket.account.id}
-                onSelectPasteTarget={setSelectedPasteAccountId}
-                onClearPasteTarget={() => setSelectedPasteAccountId(null)}
-                onHoverStart={handleCardHoverStart}
-                onHoverEnd={handleCardHoverEnd}
-                onEditAccount={openEditAccount}
-                onDeleteAccount={(acc) =>
-                  setConfirmState({ kind: "delete-account", account: acc })
-                }
-                onAddQuota={openCreateQuota}
-                onEditQuota={openEditQuota}
-                onUnlinkQuota={handleUnlinkQuota}
-                onDeleteQuota={(quota) =>
-                  setConfirmState({ kind: "delete-quota", quota })
-                }
-                onStartSession={handleStartSession}
-                onHitLimit={handleHitLimit}
-                busy={busy}
-              />
-            ))}
+          <div>
+            {renderMatrixHeader()}
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {buckets.map((bucket) =>
+                renderAccountCard(
+                  `${id}-${bucket.account.id}`,
+                  bucket.account,
+                  bucket.meters,
+                ),
+              )}
+            </div>
           </div>
         )}
       </section>
     );
   };
 
-  return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]">
-            <Gauge className="h-6 w-6 text-[var(--accent-primary)]" aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--ink-primary)]">
-              Quqoo
-            </h1>
-            <p className="text-sm text-[var(--ink-secondary)]">
-              Next Ready AI quota, rate-limit, and reset dashboard
-            </p>
-          </div>
+  const sidebarContent =
+    accounts.length > 0 ? (
+      <div className="space-y-5">
+        <div className="space-y-1">
+          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-tertiary)]">
+            Status
+          </p>
+          {(
+            [
+              {
+                id: "all" as const,
+                label: "All",
+                count: providerScopedAccounts.length,
+                dotClass: "bg-[var(--accent-text)]",
+              },
+              {
+                id: "Available" as const,
+                label: "Available",
+                count: statusNextReady.available.length,
+                dotClass: "bg-[var(--status-available)]",
+              },
+              {
+                id: "Low" as const,
+                label: "Low (<20%)",
+                count: statusNextReady.low.length,
+                dotClass: "bg-[var(--status-low)]",
+              },
+              {
+                id: "Cooling Down" as const,
+                label: "Cooling Down",
+                count: statusNextReady.coolingDown.length,
+                dotClass: "bg-[var(--status-cooling)]",
+              },
+              ...(statusNextReady.unconfigured.length > 0
+                ? [
+                    {
+                      id: "unconfigured" as const,
+                      label: "No limit yet",
+                      count: statusNextReady.unconfigured.length,
+                      dotClass: "bg-[var(--ink-tertiary)]",
+                    },
+                  ]
+                : []),
+            ]
+          ).map((item) => {
+            const active = statusFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(item.id);
+                  if (item.id !== "all") {
+                    setViewMode("next-ready");
+                  }
+                }}
+                aria-pressed={active}
+                className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                  active
+                    ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <span className={`h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </span>
+                <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {allProviderGroups.length > 0 ? (
+          <div className="space-y-1">
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-tertiary)]">
+              Providers
+            </p>
+
+            <button
+              type="button"
+              onClick={() => handleSelectProviderFilter("all")}
+              aria-pressed={activeProviderFilter === "all"}
+              aria-label="Show all providers"
+              className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                activeProviderFilter === "all"
+                  ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                  : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <span className="inline-flex min-w-0 items-center gap-2.5">
+                <Layers
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    activeProviderFilter === "all"
+                      ? "text-[var(--accent-text)]"
+                      : "text-[var(--ink-tertiary)]"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">All</span>
+              </span>
+              <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+                {accounts.length}
+              </span>
+            </button>
+
+            {allProviderGroups.map((group) => {
+              const active = activeProviderFilter === group.provider;
+              return (
+                <button
+                  key={group.provider}
+                  type="button"
+                  onClick={() =>
+                    handleSelectProviderFilter(active ? "all" : group.provider)
+                  }
+                  aria-pressed={active}
+                  aria-label={`Filter to ${group.provider} only`}
+                  className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                    active
+                      ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-2.5">
+                    <ProviderIcon
+                      provider={group.provider}
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? "text-[var(--accent-text)]" : "text-[var(--ink-tertiary)]"
+                      }`}
+                    />
+                    <span className="truncate">{group.provider}</span>
+                  </span>
+                  <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)]">
+                    {group.accounts.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    ) : undefined;
+
+  const headerMeta =
+    accounts.length > 0 ? (
+      <div
+        aria-label="Live quota summary"
+        className="hidden flex-wrap items-center gap-3 md:flex"
+      >
+        <span className="font-mono text-xs tabular-nums text-[var(--ink-tertiary)]">
+          {activeProviderFilter !== "all" ? `${activeProviderFilter} · ` : ""}
+          {providerScopedAccounts.length}{" "}
+          {providerScopedAccounts.length === 1 ? "account" : "accounts"} ·{" "}
+          {providerScopedQuotas.length}{" "}
+          {providerScopedQuotas.length === 1 ? "limit" : "limits"}
+          {sharedPoolCount > 0 ? ` · ${sharedPoolCount} shared` : ""}
+        </span>
+
+        {providerScopedQuotas.length > 0 ? (
+          <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-available)]" aria-hidden="true" />
+              {statusNextReady.available.length} ready
+            </span>
+            {statusNextReady.low.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-low)]" aria-hidden="true" />
+                {statusNextReady.low.length} low
+              </span>
+            ) : null}
+            {statusNextReady.coolingDown.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-cooling)]" aria-hidden="true" />
+                {statusNextReady.coolingDown.length} cooling
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    ) : undefined;
+
+  const headerActions = (
+    <>
+      {accounts.length > 0 ? (
+        <>
+          <div className="relative min-w-0 flex-1 sm:flex-initial">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-tertiary)]"
+              aria-hidden="true"
+            />
+            <input
+              id="fleet-search-input"
+              name="q"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search accounts..."
+              aria-label="Filter accounts, providers, or hints"
+              className="h-11 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] pl-8 pr-3 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--accent-primary)] focus:outline-none sm:w-52"
+            />
+          </div>
+
           <div
             role="group"
             aria-label="Dashboard view mode"
-            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] p-1"
+            className="inline-flex h-11 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)]"
           >
             <button
               type="button"
               onClick={() => setViewMode("next-ready")}
               aria-pressed={viewMode === "next-ready"}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+              aria-label="Ready First view"
+              className={`inline-flex h-full min-h-11 items-center gap-1.5 px-3 text-xs font-medium transition-colors ${
                 viewMode === "next-ready"
                   ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
                   : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <ListChecks className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-              Next Ready
+              <ListChecks className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <span className="hidden sm:inline">Ready First</span>
             </button>
             <button
               type="button"
-              onClick={() => setViewMode("by-provider")}
+              onClick={() => {
+                setViewMode("by-provider");
+                setStatusFilter("all");
+              }}
               aria-pressed={viewMode === "by-provider"}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+              aria-label="By Provider view"
+              className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-[var(--border-subtle)] px-3 text-xs font-medium transition-colors ${
                 viewMode === "by-provider"
                   ? "bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
                   : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <LayoutGrid className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-              By Provider
+              <LayoutGrid className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <span className="hidden sm:inline">By Provider</span>
             </button>
           </div>
+        </>
+      ) : null}
 
-          <Link
-            href="/history"
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)]"
-          >
-            <History className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-            <span>History</span>
-          </Link>
+      <button
+        type="button"
+        onClick={openCreateAccount}
+        disabled={!dbConfigured || busy}
+        className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)]"
+      >
+        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Add account</span>
+      </button>
+    </>
+  );
 
-          <button
-            type="button"
-            onClick={() => setNotificationsModalOpen(true)}
-            aria-label="Configure reset alerts and webhooks"
-            className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-              alertsEnabled
-                ? "border-[var(--status-available)]/60 bg-[var(--surface-card)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
-                : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-primary)] hover:border-[var(--accent-primary)]"
-            }`}
+  const showAvailable =
+    statusFilter === "Available" || (statusFilter === "all" && nextReady.available.length > 0);
+  const showLow =
+    statusFilter === "Low" || (statusFilter === "all" && nextReady.low.length > 0);
+  const showCooling =
+    statusFilter === "Cooling Down" ||
+    (statusFilter === "all" && nextReady.coolingDown.length > 0);
+  const showUnconfigured =
+    (statusFilter === "all" || statusFilter === "unconfigured") &&
+    nextReady.unconfigured.length > 0;
+
+  return (
+    <AppShell
+      activeRoute="overview"
+      title="Accounts"
+      headerMeta={headerMeta}
+      headerActions={headerActions}
+      sidebarContent={sidebarContent}
+      alertsEnabled={alertsEnabled}
+      onOpenAlerts={() => setNotificationsModalOpen(true)}
+    >
+      <div className="space-y-4">
+        {!dbConfigured ? (
+          <section
+            role="status"
+            className="rounded-lg border border-[var(--status-low-border)] bg-[var(--surface-card)] p-4"
           >
-            {alertsEnabled ? (
-              <BellRing className="h-4 w-4 text-[var(--status-available)]" aria-hidden="true" />
-            ) : (
-              <Bell className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
-            )}
-            <span>Alerts</span>
-            {alertsEnabled ? (
-              <span className="rounded-full bg-[var(--status-available-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-available-ink)]">
-                On
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[var(--status-low-bg)] text-[var(--status-low-ink)]">
+                <Database className="h-5 w-5" aria-hidden="true" />
               </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={openCreateAccount}
-            disabled={!dbConfigured || busy}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--surface-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add account
-          </button>
-        </div>
-      </header>
-
-      {!dbConfigured ? (
-        <section
-          role="status"
-          className="rounded-xl border border-[var(--status-low)] bg-[var(--surface-card)] p-5"
-        >
-          <div className="flex items-start gap-3">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--status-low-bg)] text-[var(--status-low-ink)]">
-              <Database className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                PostgreSQL database setup required
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)]">
-                Set <code className="font-mono text-[var(--ink-primary)]">DATABASE_URL</code> in
-                your <code className="font-mono text-[var(--ink-primary)]">.env</code> file or
-                Vercel project environment variables (Supabase or Neon PostgreSQL) and reload to
-                create and persist accounts and shared quota pools.
-              </p>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+                  PostgreSQL database setup required
+                </h2>
+                <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  Set <code className="font-mono text-[var(--ink-primary)]">DATABASE_URL</code> in
+                  your <code className="font-mono text-[var(--ink-primary)]">.env</code> file or
+                  Vercel project environment variables (Supabase or Neon PostgreSQL) and reload to
+                  create and persist accounts and shared quota pools.
+                </p>
+              </div>
             </div>
-          </div>
-        </section>
-      ) : null}
-
-      {bannerError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-[var(--status-cooling)] bg-[var(--status-cooling-bg)] px-4 py-3 text-sm text-[var(--status-cooling-ink)]"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{bannerError}</span>
-        </div>
-      ) : null}
-
-      {resetAlertNotice ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--status-available)] bg-[var(--status-available-bg)] px-4 py-2.5 text-xs text-[var(--status-available-ink)]"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{resetAlertNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setResetAlertNotice(null)}
-            aria-label="Dismiss reset alert notice"
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-[var(--status-available-ink)] transition-opacity hover:opacity-80"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-
-      <section
-        aria-label="Live quota summary"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-      >
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3.5">
-          <p className="text-xs font-medium text-[var(--ink-secondary)]">Available</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--status-available)]">
-            {groupedMeters.available.length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3.5">
-          <p className="text-xs font-medium text-[var(--ink-secondary)]">Low (&lt;20%)</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--status-low)]">
-            {groupedMeters.low.length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3.5">
-          <p className="text-xs font-medium text-[var(--ink-secondary)]">Cooling Down</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--status-cooling)]">
-            {groupedMeters.coolingDown.length}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3.5">
-          <p className="text-xs font-medium text-[var(--ink-secondary)]">
-            Accounts / Shared pools
-          </p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink-primary)]">
-            {accounts.length} / {sharedPoolCount}
-          </p>
-        </div>
-      </section>
-
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-xs"
-      >
-        <div className="flex items-center gap-2 text-[var(--ink-secondary)]">
-          <Crosshair
-            className="h-4 w-4 shrink-0 text-[var(--accent-primary)]"
-            aria-hidden="true"
-          />
-          {activePasteAccount ? (
-            <span>
-              Active paste target:{" "}
-              <strong className="font-semibold text-[var(--ink-primary)]">
-                {activePasteAccount.provider} · {activePasteAccount.label}
-              </strong>{" "}
-              (press <kbd className="font-mono text-[var(--ink-primary)]">Ctrl+V</kbd> to parse,
-              or <kbd className="font-mono text-[var(--ink-primary)]">Esc</kbd> to clear)
-            </span>
-          ) : hoveredPasteAccount ? (
-            <span>
-              Active paste target:{" "}
-              <strong className="font-semibold text-[var(--ink-primary)]">
-                Hover · {hoveredPasteAccount.provider} · {hoveredPasteAccount.label}
-              </strong>{" "}
-              (press <kbd className="font-mono text-[var(--ink-primary)]">Ctrl+V</kbd> to parse
-              for this card)
-            </span>
-          ) : (
-            <span>
-              Active paste target:{" "}
-              <strong className="font-semibold text-[var(--ink-primary)]">Auto-match</strong>{" "}
-              (press <kbd className="font-mono text-[var(--ink-primary)]">Ctrl+V</kbd> anywhere
-              {accounts.length > 0
-                ? ", or click, focus, or hover a card to target it"
-                : " to parse a screenshot"}
-              )
-            </span>
-          )}
-        </div>
-
-        {activePasteAccount ? (
-          <button
-            type="button"
-            onClick={() => setSelectedPasteAccountId(null)}
-            aria-label="Clear active Ctrl+V paste target"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)]"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Clear target
-          </button>
+          </section>
         ) : null}
-      </div>
 
-      {pasteState.phase === "processing" ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-primary)]/50 bg-[var(--surface-card)] px-4 py-3 text-xs"
-        >
-          <div className="flex items-center gap-2.5">
-            <Loader2
-              className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-primary)]"
-              aria-hidden="true"
-            />
-            <div className="space-y-0.5">
-              <p className="font-medium text-[var(--ink-primary)]">
-                {pasteState.step === "compressing"
-                  ? "Compressing clipboard screenshot..."
-                  : "Parsing screenshot with Gemini Vision..."}
-              </p>
-              <p className="text-[var(--ink-secondary)]">
-                Target: {pasteState.targetLabel}
-                {pasteState.compressionSummary ? ` · ${pasteState.compressionSummary}` : ""}
-              </p>
-            </div>
+        {bannerError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-lg border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] px-4 py-3 text-xs text-[var(--status-cooling-ink)]"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{bannerError}</span>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {accounts.length === 0 ? (
-        <section className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] p-8 text-center">
-          <Layers className="mx-auto h-8 w-8 text-[var(--accent-primary)]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[var(--ink-primary)]">
-            No AI accounts added yet
-          </h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[var(--ink-secondary)]">
-            Add accounts for Google AI Pro, Antigravity, Claude, ChatGPT, Gemini, GitHub
-            Copilot, Cursor, or any custom provider, then attach individual or shared quota
-            meters.
-          </p>
-          {dbConfigured ? (
+        {resetAlertNotice ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-lg border border-[var(--status-available-border)] bg-[var(--status-available-bg)] px-4 py-2 text-xs text-[var(--status-available-ink)]"
+          >
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{redactEmailText(resetAlertNotice, hideEmails) ?? resetAlertNotice}</span>
+            </div>
             <button
               type="button"
-              onClick={openCreateAccount}
-              disabled={busy}
-              className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--surface-canvas)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              onClick={() => setResetAlertNotice(null)}
+              aria-label="Dismiss reset alert notice"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-[var(--status-available-ink)] transition-opacity hover:opacity-80"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add your first account
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
-          ) : null}
-        </section>
-      ) : viewMode === "next-ready" ? (
-        <div className="space-y-8">
-          {renderNextReadySection(
-            "available",
-            "Available",
-            "Available",
-            ">= 20% remaining or past reset time",
-            nextReady.available,
-            "No meters currently have >= 20% remaining.",
-          )}
+          </div>
+        ) : null}
 
-          {renderNextReadySection(
-            "low",
-            "Low (<20%)",
-            "Low",
-            "Sorted by soonest reset first",
-            nextReady.low,
-            "No meters are currently below 20% remaining.",
-          )}
-
-          {renderNextReadySection(
-            "cooling-down",
-            "Cooling Down",
-            "Cooling Down",
-            "Sorted by soonest reset first",
-            nextReady.coolingDown,
-            "No meters are currently cooling down.",
-          )}
-
-          {nextReady.unconfigured.length > 0 ? (
-            <section
-              aria-labelledby="next-ready-heading-unconfigured"
-              className="space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-secondary)]">
-                    Setup
-                  </span>
-                  <h2
-                    id="next-ready-heading-unconfigured"
-                    className="text-base font-semibold text-[var(--ink-primary)]"
-                  >
-                    Needs Meter Setup
-                  </h2>
-                  <span className="text-xs text-[var(--ink-secondary)]">
-                    Accounts without an attached quota meter
-                  </span>
-                </div>
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                  {nextReady.unconfigured.length}{" "}
-                  {nextReady.unconfigured.length === 1 ? "account" : "accounts"}
+        {pasteState.phase === "processing" ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-card)] px-4 py-2.5 text-xs"
+          >
+            <div className="flex items-center gap-2.5">
+              <Loader2
+                className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]"
+                aria-hidden="true"
+              />
+              <div>
+                <span className="font-medium text-[var(--ink-primary)]">
+                  {pasteState.step === "compressing"
+                    ? "Compressing screenshot..."
+                    : pasteState.step === "vision"
+                      ? "Parsing screenshot with Gemini Vision..."
+                      : pasteState.step === "ocr"
+                        ? "Gemini unavailable — reading screenshot with local OCR backup..."
+                        : "Extracting quota limits..."}
+                </span>
+                <span className="ml-2 text-[var(--ink-secondary)]">
+                  Target:{" "}
+                  {pasteState.targetAccountId
+                    ? (accountLabelById.get(pasteState.targetAccountId) ??
+                      redactEmailText(pasteState.targetLabel, hideEmails) ??
+                      pasteState.targetLabel)
+                    : (redactEmailText(pasteState.targetLabel, hideEmails) ??
+                      pasteState.targetLabel)}
+                  {pasteState.compressionSummary ? ` · ${pasteState.compressionSummary}` : ""}
                 </span>
               </div>
+            </div>
+          </div>
+        ) : null}
 
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {nextReady.unconfigured.map((account) => (
-                  <AccountCard
-                    key={`unconfigured-${account.id}`}
-                    account={account}
-                    projectedMeters={[]}
-                    accountLabelById={accountLabelById}
-                    isPasteTarget={activePasteAccount?.id === account.id}
-                    onSelectPasteTarget={setSelectedPasteAccountId}
-                    onClearPasteTarget={() => setSelectedPasteAccountId(null)}
-                    onHoverStart={handleCardHoverStart}
-                    onHoverEnd={handleCardHoverEnd}
-                    onEditAccount={openEditAccount}
-                    onDeleteAccount={(acc) =>
-                      setConfirmState({ kind: "delete-account", account: acc })
-                    }
-                    onAddQuota={openCreateQuota}
-                    onEditQuota={openEditQuota}
-                    onUnlinkQuota={handleUnlinkQuota}
-                    onDeleteQuota={(quota) =>
-                      setConfirmState({ kind: "delete-quota", quota })
-                    }
-                    onStartSession={handleStartSession}
-                    onHitLimit={handleHitLimit}
-                    busy={busy}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {providerGroups.map((group) => (
-            <section
-              key={group.provider}
-              aria-labelledby={`provider-heading-${group.provider}`}
-              className="space-y-3"
+        {showActiveFilterBanner ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[var(--ink-secondary)]">
+              <span>Active filters:</span>
+              {statusFilter !== "all" ? (
+                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                  Status: {statusFilter === "unconfigured" ? "Needs setup" : statusFilter}
+                </span>
+              ) : null}
+              {activeProviderFilter !== "all" ? (
+                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                  Provider: {activeProviderFilter}
+                </span>
+              ) : null}
+              {searchQuery.trim() ? (
+                <span className="rounded bg-[var(--surface-elevated)] px-2 py-0.5 font-medium text-[var(--ink-primary)]">
+                  Query: &ldquo;{searchQuery.trim()}&rdquo;
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={clearWorkspaceFilters}
+              className="inline-flex min-h-11 items-center gap-1 rounded-md px-2.5 font-medium text-[var(--accent-text)] hover:bg-[var(--surface-elevated)]"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  id={`provider-heading-${group.provider}`}
-                  className="text-sm font-semibold uppercase tracking-wider text-[var(--ink-secondary)]"
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Clear filters
+            </button>
+          </div>
+        ) : null}
+
+        <div
+          className={
+            accounts.length === 0
+              ? "mx-auto max-w-3xl"
+              : "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_308px] xl:items-start"
+          }
+        >
+          {/* Primary Accounts Pane */}
+          <div className="min-w-0 space-y-4">
+            {accounts.length > 0 ? (
+              <MobileQuickUpdateBar
+                accounts={providerScopedAccounts}
+                activePasteAccount={activePasteAccount}
+                onSelectPasteTarget={setSelectedPasteAccountId}
+                onClearPasteTarget={() => setSelectedPasteAccountId(null)}
+                onUploadFile={processScreenshotFile}
+                onSubmitText={(text) => processPastedText(text)}
+                busy={busy}
+              />
+            ) : null}
+
+            {accounts.length > 0 && hasInlineProviderBar ? (
+              <div
+                role="group"
+                aria-label="Filter accounts by provider"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectProviderFilter("all")}
+                  aria-pressed={activeProviderFilter === "all"}
+                  aria-label="Show all providers"
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                    activeProviderFilter === "all"
+                      ? "border-[var(--accent-border)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                  }`}
                 >
-                  {group.provider}
-                </h2>
-                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                  {group.accounts.length}{" "}
-                  {group.accounts.length === 1 ? "account" : "accounts"}
-                </span>
-              </div>
+                  <span>All</span>
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                    {accounts.length}
+                  </span>
+                </button>
 
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {group.accounts.map((account) => (
-                  <AccountCard
-                    key={account.id}
-                    account={account}
-                    projectedMeters={account.quotas.map((meter) => projectQuota(meter, now))}
-                    accountLabelById={accountLabelById}
-                    isPasteTarget={activePasteAccount?.id === account.id}
-                    onSelectPasteTarget={setSelectedPasteAccountId}
-                    onClearPasteTarget={() => setSelectedPasteAccountId(null)}
-                    onHoverStart={handleCardHoverStart}
-                    onHoverEnd={handleCardHoverEnd}
-                    onEditAccount={openEditAccount}
-                    onDeleteAccount={(acc) =>
-                      setConfirmState({ kind: "delete-account", account: acc })
-                    }
-                    onAddQuota={openCreateQuota}
-                    onEditQuota={openEditQuota}
-                    onUnlinkQuota={handleUnlinkQuota}
-                    onDeleteQuota={(quota) =>
-                      setConfirmState({ kind: "delete-quota", quota })
-                    }
-                    onStartSession={handleStartSession}
-                    onHitLimit={handleHitLimit}
-                    busy={busy}
-                  />
+                {allProviderGroups.map((group) => {
+                  const active = activeProviderFilter === group.provider;
+                  return (
+                    <button
+                      key={group.provider}
+                      type="button"
+                      onClick={() =>
+                        handleSelectProviderFilter(active ? "all" : group.provider)
+                      }
+                      aria-pressed={active}
+                      aria-label={`Filter to ${group.provider} only`}
+                      className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-ring)] ${
+                        active
+                          ? "border-[var(--accent-border)] bg-[var(--surface-elevated)] font-semibold text-[var(--ink-primary)]"
+                          : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      <ProviderIcon
+                        provider={group.provider}
+                        className="h-3.5 w-3.5 shrink-0"
+                      />
+                      <span>{group.provider}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                        {group.accounts.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {accounts.length === 0 ? (
+              <section
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const file = event.dataTransfer.files?.[0];
+                  if (file && file.type.startsWith("image/")) {
+                    processScreenshotFile(file);
+                  }
+                }}
+                className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+              >
+                <div className="border-b border-[var(--border-subtle)] px-6 py-12 text-center">
+                  <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--accent-text)]">
+                    <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-4 text-lg font-semibold tracking-tight text-[var(--ink-primary)]">
+                    Know which AI account to use next
+                  </h2>
+                  <p className="mx-auto mt-1.5 max-w-[54ch] text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    Track usage limits and reset timers across Claude, ChatGPT, Antigravity,
+                    Cursor, and Copilot in one place — no logins or cookies needed.
+                  </p>
+                  {dbConfigured ? (
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={openCreateAccount}
+                        disabled={busy}
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Add an account
+                      </button>
+
+                      <input
+                        ref={emptyUploadInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/*"
+                        className="sr-only"
+                        aria-label="Upload usage screenshot to get started"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) {
+                            processScreenshotFile(file);
+                            event.target.value = "";
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => emptyUploadInputRef.current?.click()}
+                        disabled={busy}
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+                      >
+                        <Upload className="h-4 w-4 text-[var(--accent-text)]" aria-hidden="true" />
+                        Paste (Ctrl+V) text or screenshot
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
+                        1
+                      </span>
+                      <span>Add what you use</span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                      Pick your AI tools (e.g. Personal, Work). Each account gets a ready-to-use
+                      limit tracker automatically.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
+                        2
+                      </span>
+                      <span>Update in 2 seconds</span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                      Press <kbd className="font-mono text-[var(--ink-primary)]">Ctrl+V</kbd> with
+                      copied usage text or a screenshot anytime, or click{" "}
+                      <strong className="text-[var(--ink-primary)]">Hit limit</strong> when blocked.
+                    </p>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--accent-text)]">
+                        3
+                      </span>
+                      <span>See what&apos;s ready next</span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                      Quqoo sorts your accounts by available capacity and counts down until locked
+                      ones unlock.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : filteredAccounts.length === 0 ? (
+              <section className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--surface-card)] px-6 py-10 text-center">
+                <p className="text-sm font-medium text-[var(--ink-primary)]">
+                  No accounts match your search or filter
+                </p>
+                <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                  Clear your filters to see all accounts.
+                </p>
+                <button
+                  type="button"
+                  onClick={clearWorkspaceFilters}
+                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent-border)]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset filters
+                </button>
+              </section>
+            ) : viewMode === "next-ready" ? (
+              <div className="space-y-4">
+                {showAvailable
+                  ? renderNextReadySection(
+                      "available",
+                      "Available",
+                      "Ready to use now",
+                      "Available",
+                      nextReady.available,
+                      "No accounts currently have >= 20% left.",
+                    )
+                  : null}
+
+                {showLow
+                  ? renderNextReadySection(
+                      "low",
+                      "Low (<20%)",
+                      "Running low",
+                      "Low",
+                      nextReady.low,
+                      "No limits are currently below 20%.",
+                    )
+                  : null}
+
+                {showCooling
+                  ? renderNextReadySection(
+                      "cooling-down",
+                      "Cooling Down",
+                      "Waiting for reset",
+                      "Cooling Down",
+                      nextReady.coolingDown,
+                      "No limits are currently cooling down.",
+                    )
+                  : null}
+
+                {showUnconfigured ? (
+                  <section
+                    aria-labelledby="next-ready-heading-unconfigured"
+                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className="h-2 w-2 rounded-full bg-[var(--ink-tertiary)]"
+                          aria-hidden="true"
+                        />
+                        <h2
+                          id="next-ready-heading-unconfigured"
+                          className="text-sm font-semibold text-[var(--ink-primary)]"
+                        >
+                          No Limit Set Up
+                        </h2>
+                        <span className="text-xs text-[var(--ink-tertiary)]">
+                          Click Set up limit or paste text / screenshot
+                        </span>
+                      </div>
+                      <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+                        {nextReady.unconfigured.length}{" "}
+                        {nextReady.unconfigured.length === 1 ? "account" : "accounts"}
+                      </span>
+                    </div>
+
+                    {renderMatrixHeader()}
+                    <div className="divide-y divide-[var(--border-subtle)]">
+                      {nextReady.unconfigured.map((account) =>
+                        renderAccountCard(`unconfigured-${account.id}`, account, []),
+                      )}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {providerGroups.map((group) => (
+                  <section
+                    key={group.provider}
+                    aria-labelledby={`provider-heading-${group.provider}`}
+                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ProviderIcon
+                          provider={group.provider}
+                          className="h-4 w-4 shrink-0 text-[var(--accent-text)]"
+                        />
+                        <h2
+                          id={`provider-heading-${group.provider}`}
+                          className="truncate text-sm font-semibold text-[var(--ink-primary)]"
+                        >
+                          {group.provider}
+                        </h2>
+                      </div>
+                      <span className="text-xs tabular-nums text-[var(--ink-tertiary)]">
+                        {group.accounts.length}{" "}
+                        {group.accounts.length === 1 ? "account" : "accounts"}
+                      </span>
+                    </div>
+
+                    {renderMatrixHeader()}
+                    <div className="divide-y divide-[var(--border-subtle)]">
+                      {group.accounts.map((account) =>
+                        renderAccountCard(
+                          account.id,
+                          account,
+                          sortProjectedMetersByHierarchy(
+                            account.quotas.map((meter) => projectQuota(meter, now)),
+                          ),
+                          true,
+                        ),
+                      )}
+                    </div>
+                  </section>
                 ))}
               </div>
-            </section>
-          ))}
+            )}
+          </div>
+
+          {/* Right Rail: Quick Capture & Reset Schedule Timeline (only shown once accounts exist) */}
+          {accounts.length > 0 ? (
+            <ResetTimeline
+              accounts={providerScopedAccounts}
+              quotas={providerScopedQuotas}
+              now={now}
+              activePasteAccount={activePasteAccount}
+              hoveredPasteAccount={hoveredPasteAccount}
+              onSelectPasteTarget={setSelectedPasteAccountId}
+              onClearPasteTarget={() => setSelectedPasteAccountId(null)}
+              onUploadFile={processScreenshotFile}
+              onSubmitText={(text) => processPastedText(text)}
+              busy={busy}
+            />
+          ) : null}
         </div>
-      )}
+      </div>
 
       <AccountModal
         open={accountModalState.open}
@@ -1491,14 +2046,7 @@ export function AccountsWorkspace({
         busy={busy}
         serverError={accountModalState.error}
         onSubmit={handleAccountSubmit}
-        onClose={() =>
-          setAccountModalState({
-            open: false,
-            mode: "create",
-            account: null,
-            error: null,
-          })
-        }
+        onClose={closeAccountModal}
       />
 
       <QuotaModal
@@ -1514,27 +2062,17 @@ export function AccountsWorkspace({
         onCreateQuota={handleCreateQuota}
         onUpdateQuota={handleUpdateQuota}
         onLinkExistingQuota={handleLinkExistingQuota}
-        onClose={() =>
-          setQuotaModalState({
-            open: false,
-            mode: "create",
-            targetAccount: null,
-            editingQuota: null,
-            error: null,
-          })
-        }
+        onClose={closeQuotaModal}
       />
 
       <ConfirmDialog
         open={confirmState !== null}
         title={
           confirmState?.kind === "delete-account"
-            ? `Delete account "${confirmState.account.label}"?`
+            ? `Delete account "${resolveAccountDisplay(confirmState.account, hideEmails).inlineLabel}"?`
             : confirmState?.kind === "delete-quota"
               ? `Delete meter "${confirmState.quota.name}"?`
-              : confirmState?.kind === "overwrite-rolling-window"
-                ? `Overwrite active window for "${confirmState.quota.name}"?`
-                : ""
+              : ""
         }
         description={
           confirmState?.kind === "delete-account"
@@ -1542,34 +2080,33 @@ export function AccountsWorkspace({
             : confirmState?.kind === "delete-quota" &&
                 confirmState.quota.account_ids.length > 1
               ? `This meter is shared across ${confirmState.quota.account_ids.length} accounts. Deleting it removes it from all linked accounts and clears its snapshot history. Use Unlink instead if you only want to disconnect one account.`
-              : confirmState?.kind === "overwrite-rolling-window"
-                ? `A rolling countdown is already active${
-                    confirmState.activeCountdown
-                      ? ` (${confirmState.activeCountdown} remaining, resets ${confirmState.activeResetIso.replace("T", " ").slice(0, 16)} UTC)`
-                      : ""
-                  }. Starting a new session will replace that timer with a fresh window starting now${
-                    confirmState.quota.account_ids.length > 1
-                      ? ` across all ${confirmState.quota.account_ids.length} linked accounts`
-                      : ""
-                  }.`
-                : "Deleting this quota meter permanently removes it and its snapshot history."
+              : "Deleting this quota meter permanently removes it and its snapshot history."
         }
         confirmLabel={
-          confirmState?.kind === "delete-account"
-            ? "Delete account"
-            : confirmState?.kind === "overwrite-rolling-window"
-              ? "Overwrite window"
-              : "Delete meter"
+          confirmState?.kind === "delete-account" ? "Delete account" : "Delete meter"
         }
-        busyLabel={
-          confirmState?.kind === "overwrite-rolling-window"
-            ? "Updating..."
-            : "Deleting..."
-        }
-        tone={confirmState?.kind === "overwrite-rolling-window" ? "warning" : "danger"}
+        busyLabel="Deleting..."
+        tone="danger"
         busy={busy}
+        error={confirmState?.error ?? null}
         onConfirm={handleConfirmDialog}
         onCancel={() => setConfirmState(null)}
+      />
+
+      <ScreenshotPasteModal
+        key={screenshotModalAccount?.id ?? "screenshot-closed"}
+        open={screenshotModalAccount !== null}
+        account={screenshotModalAccount}
+        busy={busy}
+        onSubmitImage={(file, account) => {
+          setScreenshotModalAccount(null);
+          processScreenshotFile(file, account);
+        }}
+        onSubmitText={(text, account) => {
+          setScreenshotModalAccount(null);
+          processPastedText(text, account);
+        }}
+        onClose={() => setScreenshotModalAccount(null)}
       />
 
       <NotificationsModal
@@ -1599,11 +2136,12 @@ export function AccountsWorkspace({
           hasModalOpen={hasOpenDialog}
           serverError={confirmToastError}
           onConfirm={handleConfirmParsedScreenshot}
+          onCreateAccountAndConfirm={handleCreateAccountAndConfirmParsedScreenshot}
           onCancel={handleCancelParsedScreenshot}
           onAddAccount={openCreateAccount}
           onAddMeter={openCreateQuota}
         />
       ) : null}
-    </main>
+    </AppShell>
   );
 }

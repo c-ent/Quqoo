@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseIsoTimestampWithOffset } from "@/domain/parse";
 import {
   extractImageFromClipboardData,
+  extractTextFromClipboardData,
   formatLocalIsoTimestamp,
   isEditablePasteTarget,
   resolvePasteTargetAccount,
@@ -80,6 +81,22 @@ describe("extractImageFromClipboardData", () => {
   });
 });
 
+describe("extractTextFromClipboardData", () => {
+  it("extracts trimmed plain text when present and returns null otherwise", () => {
+    expect(
+      extractTextFromClipboardData({
+        getData: (type) => (type === "text/plain" ? "  75% used · Resets in 3h 20m  " : ""),
+      }),
+    ).toBe("75% used · Resets in 3h 20m");
+
+    expect(
+      extractTextFromClipboardData({
+        getData: () => "   ",
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("shouldHandleGlobalPaste", () => {
   it("does not intercept normal pastes inside inputs/textareas or open dialogs", () => {
     const png = makeImageBlob(256, "image/png");
@@ -112,17 +129,7 @@ describe("shouldHandleGlobalPaste", () => {
     ).toEqual({ handle: false, reason: "dialog_open" });
   });
 
-  it("ignores non-image pastes gracefully and allows image pastes on dashboard cards", () => {
-    expect(
-      shouldHandleGlobalPaste({
-        target: { tagName: "ARTICLE" },
-        hasOpenDialog: false,
-        clipboardData: {
-          items: [{ kind: "string", type: "text/plain", getAsFile: () => null }],
-        },
-      }),
-    ).toEqual({ handle: false, reason: "no_image" });
-
+  it("handles clipboard images, usage text, and targeted-card text while ignoring unrelated text", () => {
     const png = makeImageBlob(256, "image/png");
     expect(
       shouldHandleGlobalPaste({
@@ -132,7 +139,43 @@ describe("shouldHandleGlobalPaste", () => {
           items: [{ kind: "file", type: "image/png", getAsFile: () => png }],
         },
       }),
-    ).toEqual({ handle: true, file: png });
+    ).toEqual({ handle: true, kind: "image", file: png });
+
+    expect(
+      shouldHandleGlobalPaste({
+        target: { tagName: "ARTICLE" },
+        hasOpenDialog: false,
+        clipboardData: {
+          getData: () => "Claude\n75% used\nResets in 3h 20m",
+        },
+      }),
+    ).toEqual({
+      handle: true,
+      kind: "text",
+      text: "Claude\n75% used\nResets in 3h 20m",
+    });
+
+    expect(
+      shouldHandleGlobalPaste({
+        target: { tagName: "ARTICLE" },
+        hasOpenDialog: false,
+        hasTargetedAccount: false,
+        clipboardData: {
+          getData: () => "https://example.com",
+        },
+      }),
+    ).toEqual({ handle: false, reason: "unrecognized_text" });
+
+    expect(
+      shouldHandleGlobalPaste({
+        target: { tagName: "ARTICLE" },
+        hasOpenDialog: false,
+        hasTargetedAccount: true,
+        clipboardData: {
+          getData: () => "something custom",
+        },
+      }),
+    ).toEqual({ handle: true, kind: "text", text: "something custom" });
   });
 });
 

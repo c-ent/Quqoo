@@ -3,16 +3,22 @@ import {
   DEFAULT_ROLLING_WINDOW_MINUTES,
   QUOTA_STATUSES,
   QUOTA_TYPES,
+  applyMeterHierarchyToBuckets,
   classifyQuotaStatus,
   computeRemainingPercent,
+  computeResetHorizon,
   formatCountdown,
+  formatHumanCountdown,
+  formatHumanResetCountdown,
   formatRemainingPercent,
   formatResetCountdown,
   getRemainingMs,
   groupAccountsNextReady,
   groupQuotasByStatus,
   parseTimestamp,
+  pickSummaryMeterForAccount,
   projectQuota,
+  sortProjectedMetersByHierarchy,
   sortQuotasNextReady,
   type QuotaMeter,
 } from "./quota";
@@ -86,6 +92,17 @@ describe("countdown formatting and remaining ms", () => {
     expect(formatCountdown(135 * 60 * 1000)).toBe("02:15:00");
     expect(formatCountdown((125 * 3600 + 3 * 60 + 9) * 1000)).toBe("125:03:09");
     expect(formatResetCountdown("2026-12-07T14:12:05.000Z", now)).toBe("00:12:05");
+  });
+
+  it("formats human-readable countdowns with days for >=24h and h/m/s for <24h", () => {
+    expect(formatHumanCountdown(0)).toBe("0s");
+    expect(formatHumanCountdown(45 * 1000)).toBe("45s");
+    expect(formatHumanCountdown((12 * 60 + 5) * 1000)).toBe("12m 5s");
+    expect(formatHumanCountdown((4 * 3600 + 9 * 60 + 24) * 1000)).toBe("4h 9m 24s");
+    expect(formatHumanCountdown((131 * 3600 + 35 * 60 + 45) * 1000)).toBe("5d 11h 35m");
+    expect(formatHumanCountdown(48 * 3600 * 1000)).toBe("2d");
+    expect(formatHumanResetCountdown("2026-12-13T01:35:45.000Z", now)).toBe("5d 11h 35m");
+    expect(formatHumanResetCountdown(null, now)).toBeNull();
   });
 });
 
@@ -316,7 +333,7 @@ describe("next-ready grouping and sorting", () => {
     expect(formatRemainingPercent(100)).toBe("100%");
   });
 
-  it("groups accounts into Next Ready sections, splits multi-meter accounts, and auto-resets on tick", () => {
+  it("keeps multi-meter accounts unified in a single Next Ready section by tightest status and auto-resets on tick", () => {
     const sharedRolling = makeMeter({
       id: "shared-5h",
       name: "5h Rolling",
@@ -370,8 +387,7 @@ describe("next-ready grouping and sorting", () => {
     ];
 
     const atStart = groupAccountsNextReady(accounts, now);
-    expect(atStart.available.map((b) => b.account.id)).toEqual(["acc-web"]);
-    expect(atStart.available[0]?.meters.map((m) => m.meter.id)).toEqual(["weekly-ok"]);
+    expect(atStart.available).toEqual([]);
 
     expect(atStart.low.map((b) => b.account.id)).toEqual([
       "acc-low-timed",
@@ -384,7 +400,12 @@ describe("next-ready grouping and sorting", () => {
       "acc-b",
     ]);
     expect(atStart.coolingDown[0]?.leadingMeter.countdown).toBe("00:12:00");
+    expect(atStart.coolingDown[1]?.leadingMeter.meter.id).toBe("shared-5h");
     expect(atStart.coolingDown[1]?.leadingMeter.countdown).toBe("00:12:00");
+    expect(atStart.coolingDown[1]?.meters.map((m) => m.meter.id)).toEqual([
+      "weekly-ok",
+      "shared-5h",
+    ]);
     expect(atStart.coolingDown[2]?.leadingMeter.countdown).toBe("03:00:00");
     expect(atStart.unconfigured.map((a) => a.id)).toEqual(["acc-empty"]);
 
@@ -407,5 +428,332 @@ describe("next-ready grouping and sorting", () => {
     ]);
     expect(afterTick.available[1]?.meters[0]?.autoReset).toBe(true);
     expect(afterTick.available[1]?.meters[0]?.remainingPercent).toBe(100);
+  });
+
+  it("computes adaptive Reset Horizon markers sorted soonest-first relative to explicit now", () => {
+    const soon = makeMeter({
+      id: "soon",
+      remaining_value: 0,
+      max_value: 100,
+      resets_at: "2026-12-07T15:30:00.000Z", // +1.5h
+    });
+    const mid = makeMeter({
+      id: "mid",
+      remaining_value: 10,
+      max_value: 100,
+      resets_at: "2026-12-07T18:30:00.000Z", // +4.5h
+    });
+    const past = makeMeter({
+      id: "past",
+      remaining_value: 0,
+      max_value: 100,
+      resets_at: "2026-12-07T13:00:00.000Z", // elapsed -> auto-reset
+    });
+
+    const summary = computeResetHorizon([mid, past, soon], now);
+    expect(summary.horizonHours).toBe(6);
+    expect(summary.midpointLabel).toBe("+3h");
+    expect(summary.horizonLabel).toBe("+6h");
+    expect(summary.points.map((point) => point.quota.id)).toEqual(["soon", "mid"]);
+    expect(summary.points[0]?.positionPercent).toBe(25);
+    expect(summary.points[1]?.positionPercent).toBe(75);
+    expect(summary.points.every((point) => !point.beyondHorizon)).toBe(true);
+
+    const longWindow = makeMeter({
+      id: "weekly",
+      type: "weekly",
+      remaining_value: 50,
+      max_value: 100,
+      resets_at: "2026-12-16T14:00:00.000Z", // +9d (> 7d tier)
+    });
+    const weeklySummary = computeResetHorizon([soon, longWindow], now);
+    expect(weeklySummary.horizonHours).toBe(168);
+    expect(weeklySummary.horizonLabel).toBe("+7d");
+    expect(weeklySummary.points[1]?.beyondHorizon).toBe(true);
+    expect(weeklySummary.points[1]?.positionPercent).toBe(97);
+  });
+
+  it("orders meters within an account by threat hierarchy (Weekly -> 5h -> Claude/GPT below) and ranks accounts by primary meter", () => {
+    const claude5h = makeMeter({
+      id: "claude-5h",
+      name: "Claude and GPT models · 5h limit",
+      type: "rolling",
+      remaining_value: 100,
+      max_value: 100,
+      resets_at: null,
+    });
+    const claudeWeekly = makeMeter({
+      id: "claude-weekly",
+      name: "Claude and GPT models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 100,
+      max_value: 100,
+      resets_at: null,
+    });
+    const gemini5h = makeMeter({
+      id: "gemini-5h",
+      name: "Gemini Models · 5h limit",
+      type: "rolling",
+      remaining_value: 80,
+      max_value: 100,
+      resets_at: "2026-12-07T18:09:24.000Z",
+    });
+    const geminiWeeklyLow = makeMeter({
+      id: "gemini-weekly-23",
+      name: "Gemini Models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 23,
+      max_value: 100,
+      resets_at: "2026-12-13T20:56:00.000Z",
+    });
+    const geminiWeeklyHigh = makeMeter({
+      id: "gemini-weekly-90",
+      name: "Gemini Models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 90,
+      max_value: 100,
+      resets_at: "2026-12-13T20:56:00.000Z",
+    });
+
+    const ordered = sortProjectedMetersByHierarchy([
+      projectQuota(claude5h, now),
+      projectQuota(claudeWeekly, now),
+      projectQuota(gemini5h, now),
+      projectQuota(geminiWeeklyLow, now),
+    ]);
+
+    expect(ordered.map((m) => m.meter.id)).toEqual([
+      "gemini-weekly-23",
+      "gemini-5h",
+      "claude-weekly",
+      "claude-5h",
+    ]);
+
+    const grouped = groupAccountsNextReady(
+      [
+        {
+          id: "acc-haze",
+          provider: "Antigravity",
+          label: "Haze",
+          quotas: [claude5h, claudeWeekly, gemini5h, geminiWeeklyLow],
+        },
+        {
+          id: "acc-alt",
+          provider: "Antigravity",
+          label: "Alt",
+          quotas: [claude5h, geminiWeeklyHigh],
+        },
+      ],
+      now,
+    );
+
+    const ranked = applyMeterHierarchyToBuckets(grouped.available, {
+      sortBucketsByLeadingPercent: true,
+    });
+
+    expect(ranked.map((b) => b.account.id)).toEqual(["acc-alt", "acc-haze"]);
+    expect(ranked[0]?.leadingMeter.meter.id).toBe("gemini-weekly-90");
+    expect(ranked[1]?.leadingMeter.meter.id).toBe("gemini-weekly-23");
+    expect(ranked[1]?.meters.map((m) => m.meter.id)).toEqual([
+      "gemini-weekly-23",
+      "gemini-5h",
+      "claude-weekly",
+      "claude-5h",
+    ]);
+  });
+
+  it("keeps an account with a low weekly limit out of Available and uses the tightest gating meter as leadingMeter", () => {
+    const geminiWeeklyLow = makeMeter({
+      id: "gemini-weekly-17",
+      name: "Gemini Models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 17,
+      max_value: 100,
+      resets_at: "2026-12-13T21:35:00.000Z",
+    });
+    const gemini5hOk = makeMeter({
+      id: "gemini-5h-58",
+      name: "Gemini Models · 5h limit",
+      type: "rolling",
+      remaining_value: 58,
+      max_value: 100,
+      resets_at: "2026-12-07T17:28:53.000Z",
+    });
+    const claudeWeeklyOk = makeMeter({
+      id: "claude-weekly-100",
+      name: "Claude and GPT models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 100,
+      max_value: 100,
+      resets_at: null,
+    });
+    const claude5hOk = makeMeter({
+      id: "claude-5h-100",
+      name: "Claude and GPT models · 5h limit",
+      type: "rolling",
+      remaining_value: 100,
+      max_value: 100,
+      resets_at: null,
+    });
+    const geminiWeeklyHealthy = makeMeter({
+      id: "gemini-weekly-60",
+      name: "Gemini Models · Weekly limit",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 60,
+      max_value: 100,
+      resets_at: "2026-12-13T21:35:00.000Z",
+    });
+    const gemini5hCooling = makeMeter({
+      id: "gemini-5h-0",
+      name: "Gemini Models · 5h limit",
+      type: "rolling",
+      remaining_value: 0,
+      max_value: 100,
+      resets_at: "2026-12-07T16:00:00.000Z",
+    });
+
+    const groupedLow = groupAccountsNextReady(
+      [
+        {
+          id: "acc-haze",
+          provider: "Antigravity",
+          label: "Haze",
+          quotas: [gemini5hOk, claudeWeeklyOk, claude5hOk, geminiWeeklyLow],
+        },
+      ],
+      now,
+    );
+
+    expect(groupedLow.available).toEqual([]);
+    expect(groupedLow.coolingDown).toEqual([]);
+    expect(groupedLow.low.map((b) => b.account.id)).toEqual(["acc-haze"]);
+
+    const hierarchicalLow = applyMeterHierarchyToBuckets(groupedLow.low);
+    expect(hierarchicalLow[0]?.leadingMeter.meter.id).toBe("gemini-weekly-17");
+    expect(hierarchicalLow[0]?.leadingMeter.status).toBe("Low");
+    expect(hierarchicalLow[0]?.meters.map((m) => m.meter.id)).toEqual([
+      "gemini-weekly-17",
+      "gemini-5h-58",
+      "claude-weekly-100",
+      "claude-5h-100",
+    ]);
+
+    const groupedCooling = groupAccountsNextReady(
+      [
+        {
+          id: "acc-cooling",
+          provider: "Antigravity",
+          label: "Cooling",
+          quotas: [geminiWeeklyHealthy, gemini5hCooling, claudeWeeklyOk],
+        },
+      ],
+      now,
+    );
+
+    expect(groupedCooling.available).toEqual([]);
+    expect(groupedCooling.low).toEqual([]);
+    const hierarchicalCooling = applyMeterHierarchyToBuckets(groupedCooling.coolingDown);
+    expect(hierarchicalCooling[0]?.leadingMeter.meter.id).toBe("gemini-5h-0");
+    expect(hierarchicalCooling[0]?.leadingMeter.status).toBe("Cooling Down");
+    expect(hierarchicalCooling[0]?.meters.map((m) => m.meter.id)).toEqual([
+      "gemini-weekly-60",
+      "gemini-5h-0",
+      "claude-weekly-100",
+    ]);
+  });
+
+  it("picks the tightest lowest-capacity summary meter for compact account cards", () => {
+    const now = new Date("2026-12-08T10:54:00.000Z");
+
+    const weekly2 = projectQuota(
+      makeMeter({
+        id: "gemini-weekly-2",
+        name: "Gemini Models - Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 2,
+        max_value: 100,
+        resets_at: "2026-12-11T06:45:00.000Z",
+      }),
+      now,
+    );
+    const rolling1 = projectQuota(
+      makeMeter({
+        id: "gemini-5h-1",
+        name: "Gemini Models - 5h limit",
+        type: "rolling",
+        remaining_value: 1,
+        max_value: 100,
+        resets_at: "2026-12-08T13:08:00.000Z",
+      }),
+      now,
+    );
+    const claude100 = projectQuota(
+      makeMeter({
+        id: "claude-gpt-100",
+        name: "Claude and GPT models - Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+        resets_at: null,
+      }),
+      now,
+    );
+
+    expect(pickSummaryMeterForAccount([])).toBeNull();
+    expect(pickSummaryMeterForAccount([weekly2, rolling1, claude100])?.meter.id).toBe(
+      "gemini-5h-1",
+    );
+
+    const healthy64 = projectQuota(
+      makeMeter({
+        id: "gemini-weekly-64",
+        name: "Gemini Models - Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 64,
+        max_value: 100,
+        resets_at: "2026-12-11T06:47:00.000Z",
+      }),
+      now,
+    );
+    const healthy100 = projectQuota(
+      makeMeter({
+        id: "session-100",
+        name: "5h Session",
+        type: "rolling",
+        remaining_value: 100,
+        max_value: 100,
+        resets_at: "2026-12-08T15:54:00.000Z",
+      }),
+      now,
+    );
+
+    expect(pickSummaryMeterForAccount([healthy100, healthy64, claude100])?.meter.id).toBe(
+      "gemini-weekly-64",
+    );
+
+    const cooling0 = projectQuota(
+      makeMeter({
+        id: "cooling-0",
+        name: "5h Session",
+        type: "rolling",
+        remaining_value: 0,
+        max_value: 100,
+        resets_at: "2026-12-08T14:00:00.000Z",
+      }),
+      now,
+    );
+
+    expect(pickSummaryMeterForAccount([weekly2, cooling0, healthy64])?.meter.id).toBe(
+      "cooling-0",
+    );
   });
 });

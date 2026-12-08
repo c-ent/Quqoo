@@ -5,7 +5,7 @@ Read this when unsure how something is done here. Only rules that the linter, fo
 ## Next.js and Gemini SDK
 
 - Keep all `@google/genai` client instantiation and `process.env.GEMINI_API_KEY` access strictly inside server-only modules (`src/app/api/` or `server-only` helpers).
-- Client components handle clipboard events, image compression, and 1-second timer ticks; fetch initial dashboard state in Server Components and mutate via Route Handlers or Server Actions.
+- Client components handle clipboard text/image events, image compression, and 1-second timer ticks; fetch initial dashboard state in Server Components and mutate via Route Handlers or Server Actions.
 
 ## Time and quota calculations
 
@@ -15,7 +15,7 @@ Read this when unsure how something is done here. Only rules that the linter, fo
 
 ## Data and errors
 
-- Validate all external inputs—vision model JSON responses, `POST /api/usage` payloads, and form submissions—with Zod at the API boundary before passing data to `src/data/`.
+- Validate all external inputs—vision model JSON responses, `/api/parse` text payloads, `POST /api/usage` payloads, and form submissions—with Zod at the API boundary before passing data to `src/data/`.
 - Never silently swallow vision parsing failures; return a structured error code so the UI opens the Quick-Edit toast in manual fallback mode.
 
 ## Tests

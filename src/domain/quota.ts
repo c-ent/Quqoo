@@ -138,6 +138,54 @@ export function formatResetCountdown(resetsAt: TimestampInput, now: Date): strin
 }
 
 /**
+ * Formats a millisecond duration into human-readable units (e.g. `5d 11h 35m`, `4h 9m 24s`, `12m 5s`).
+ * For durations >= 24h, collapses hours into days (`d h m`) instead of showing large hour counts like `131:35:45`.
+ */
+export function formatHumanCountdown(remainingMs: number): string {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return "0s";
+  }
+
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (days > 0) {
+    const parts = [`${days}d`];
+    if (hours > 0) {
+      parts.push(`${hours}h`);
+    }
+    if (minutes > 0) {
+      parts.push(`${minutes}m`);
+    }
+    return parts.join(" ");
+  }
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m ${seconds}s`;
+  }
+
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+
+  return `${seconds}s`;
+}
+
+/**
+ * Convenience formatter returning human-readable countdown (`5d 11h 35m` / `4h 9m 24s`) relative to `now`.
+ */
+export function formatHumanResetCountdown(
+  resetsAt: TimestampInput,
+  now: Date,
+): string | null {
+  const remainingMs = getRemainingMs(resetsAt, now);
+  return remainingMs === null ? null : formatHumanCountdown(remainingMs);
+}
+
+/**
  * Classifies a quota meter into Available, Low, or Cooling Down at explicit time `now`.
  */
 export function classifyQuotaStatus(
@@ -345,9 +393,28 @@ function compareAccountBuckets<
   return compareAccountsIdentity(a.account, b.account);
 }
 
+function getTightestQuotaStatus<T extends QuotaMeter>(
+  meters: readonly ProjectedQuota<T>[],
+): QuotaStatus {
+  let tightest: QuotaStatus = "Available";
+  for (const meter of meters) {
+    if (STATUS_ORDER[meter.status] > STATUS_ORDER[tightest]) {
+      tightest = meter.status;
+    }
+  }
+  return tightest;
+}
+
+function selectGatingMeter<T extends QuotaMeter>(
+  meters: readonly ProjectedQuota<T>[],
+  tightestStatus: QuotaStatus,
+): ProjectedQuota<T> {
+  return meters.find((meter) => meter.status === tightestStatus) ?? meters[0];
+}
+
 /**
- * Groups accounts into Available, Low (<20%), and Cooling Down Next Ready sections at `now`.
- * Accounts with meters in multiple statuses appear in each matching section with those meters.
+ * Groups each configured account into a single Next Ready section (Available, Low (<20%), or
+ * Cooling Down) based on its tightest meter status at `now`, keeping all account meters together.
  */
 export function groupAccountsNextReady<
   TAccount extends AccountWithMeters<QuotaMeter>,
@@ -376,27 +443,23 @@ export function groupAccountsNextReady<
       }
     }
 
-    const grouped = groupQuotasByStatus(uniqueMeters, now);
-    if (grouped.available.length > 0) {
-      available.push({
-        account,
-        meters: grouped.available,
-        leadingMeter: grouped.available[0],
-      });
-    }
-    if (grouped.low.length > 0) {
-      low.push({
-        account,
-        meters: grouped.low,
-        leadingMeter: grouped.low[0],
-      });
-    }
-    if (grouped.coolingDown.length > 0) {
-      coolingDown.push({
-        account,
-        meters: grouped.coolingDown,
-        leadingMeter: grouped.coolingDown[0],
-      });
+    const projectedMeters = uniqueMeters
+      .map((meter) => projectQuota(meter, now))
+      .sort(compareProjectedQuotas);
+    const tightestStatus = getTightestQuotaStatus(projectedMeters);
+    const leadingMeter = selectGatingMeter(projectedMeters, tightestStatus);
+    const bucket: NextReadyAccountBucket<TAccount, TMeter> = {
+      account,
+      meters: projectedMeters,
+      leadingMeter,
+    };
+
+    if (tightestStatus === "Cooling Down") {
+      coolingDown.push(bucket);
+    } else if (tightestStatus === "Low") {
+      low.push(bucket);
+    } else {
+      available.push(bucket);
     }
   }
 
@@ -406,4 +469,268 @@ export function groupAccountsNextReady<
   unconfigured.sort(compareAccountsIdentity);
 
   return { available, low, coolingDown, unconfigured };
+}
+
+const DEPRIORITIZED_METER_PATTERN =
+  /\b(claude\s*(?:and|&|\/|\+)\s*gpt|gpt\s*(?:and|&|\/|\+)\s*claude)\b/i;
+
+const METER_TYPE_THREAT_ORDER: Record<QuotaType, number> = {
+  weekly: 0,
+  rolling: 1,
+  credits: 2,
+};
+
+export interface MeterHierarchyTier {
+  modelPriority: number;
+  typePriority: number;
+}
+
+/**
+ * Classifies a meter's display hierarchy tier:
+ * - Primary model meters (0) before secondary combined Claude/GPT pools (1)
+ * - Within each group: weekly limits (0, greatest lockout threat) -> rolling windows (1) -> credits (2)
+ */
+export function getMeterHierarchyTier(
+  meter: Pick<QuotaMeter, "name" | "type">,
+): MeterHierarchyTier {
+  return {
+    modelPriority: DEPRIORITIZED_METER_PATTERN.test(meter.name) ? 1 : 0,
+    typePriority: METER_TYPE_THREAT_ORDER[meter.type] ?? 2,
+  };
+}
+
+/**
+ * Compares projected meters inside an account card by threat/usage hierarchy:
+ * 1. Primary meters before secondary Claude & GPT pools
+ * 2. Weekly limits (multi-day lockout threat) -> Rolling windows (e.g. 5h) -> Credits
+ * 3. Lower remaining percentage first (most threatened at top), then name/id
+ */
+export function compareProjectedMetersByHierarchy(
+  a: ProjectedQuota,
+  b: ProjectedQuota,
+): number {
+  const tierA = getMeterHierarchyTier(a.meter);
+  const tierB = getMeterHierarchyTier(b.meter);
+
+  const modelDiff = tierA.modelPriority - tierB.modelPriority;
+  if (modelDiff !== 0) {
+    return modelDiff;
+  }
+
+  const typeDiff = tierA.typePriority - tierB.typePriority;
+  if (typeDiff !== 0) {
+    return typeDiff;
+  }
+
+  const percentDiff = a.remainingPercent - b.remainingPercent;
+  if (percentDiff !== 0) {
+    return percentDiff;
+  }
+
+  return compareByNameAndId(a, b);
+}
+
+/**
+ * Returns a fresh array of projected meters ordered by account display hierarchy.
+ */
+export function sortProjectedMetersByHierarchy<T extends QuotaMeter>(
+  meters: readonly ProjectedQuota<T>[],
+): ProjectedQuota<T>[] {
+  return [...meters].sort(compareProjectedMetersByHierarchy);
+}
+
+/**
+ * Selects the single most informative summary meter for an account on compact/mobile cards:
+ * 1. Tightest status (`Cooling Down` > `Low` > `Available`)
+ * 2. Lowest remaining percentage ascending (surfaces the most constrained meter first)
+ * 3. Display hierarchy tier (primary meters before secondary Claude & GPT pools; weekly -> rolling -> credits)
+ * 4. Soonest reset timestamp ascending, then name/id
+ */
+export function pickSummaryMeterForAccount<T extends QuotaMeter>(
+  meters: readonly ProjectedQuota<T>[],
+): ProjectedQuota<T> | null {
+  if (meters.length === 0) {
+    return null;
+  }
+
+  let best = meters[0];
+  for (let i = 1; i < meters.length; i += 1) {
+    const candidate = meters[i];
+    const statusDiff = STATUS_ORDER[candidate.status] - STATUS_ORDER[best.status];
+    if (statusDiff !== 0) {
+      if (statusDiff > 0) {
+        best = candidate;
+      }
+      continue;
+    }
+
+    if (candidate.remainingPercent !== best.remainingPercent) {
+      if (candidate.remainingPercent < best.remainingPercent) {
+        best = candidate;
+      }
+      continue;
+    }
+
+    const tierCandidate = getMeterHierarchyTier(candidate.meter);
+    const tierBest = getMeterHierarchyTier(best.meter);
+    if (tierCandidate.modelPriority !== tierBest.modelPriority) {
+      if (tierCandidate.modelPriority < tierBest.modelPriority) {
+        best = candidate;
+      }
+      continue;
+    }
+
+    if (tierCandidate.typePriority !== tierBest.typePriority) {
+      if (tierCandidate.typePriority < tierBest.typePriority) {
+        best = candidate;
+      }
+      continue;
+    }
+
+    const resetDiff = compareSoonestResetAsc(candidate, best);
+    if (resetDiff !== 0) {
+      if (resetDiff < 0) {
+        best = candidate;
+      }
+      continue;
+    }
+
+    if (compareByNameAndId(candidate, best) < 0) {
+      best = candidate;
+    }
+  }
+
+  return best;
+}
+
+export interface ApplyMeterHierarchyOptions {
+  sortBucketsByLeadingPercent?: boolean;
+}
+
+/**
+ * Orders each account bucket's meters by display hierarchy (keeping the gating meter for
+ * the bucket's tightest status as `leadingMeter`) and ranks buckets accordingly.
+ */
+export function applyMeterHierarchyToBuckets<
+  TAccount extends AccountWithMeters<TMeter>,
+  TMeter extends QuotaMeter,
+>(
+  buckets: readonly NextReadyAccountBucket<TAccount, TMeter>[],
+  options: ApplyMeterHierarchyOptions = {},
+): NextReadyAccountBucket<TAccount, TMeter>[] {
+  const normalized = buckets.map((bucket) => {
+    const orderedMeters = sortProjectedMetersByHierarchy(bucket.meters);
+    const tightestStatus = getTightestQuotaStatus(orderedMeters);
+    const leadingMeter =
+      orderedMeters.length > 0
+        ? selectGatingMeter(orderedMeters, tightestStatus)
+        : bucket.leadingMeter;
+
+    return {
+      ...bucket,
+      meters: orderedMeters,
+      leadingMeter,
+    };
+  });
+
+  if (!options.sortBucketsByLeadingPercent) {
+    return normalized.sort(compareAccountBuckets);
+  }
+
+  return normalized.sort((a, b) => {
+    const statusDiff =
+      STATUS_ORDER[a.leadingMeter.status] - STATUS_ORDER[b.leadingMeter.status];
+    if (statusDiff !== 0) {
+      return statusDiff;
+    }
+
+    const percentDiff =
+      b.leadingMeter.remainingPercent - a.leadingMeter.remainingPercent;
+    if (percentDiff !== 0) {
+      return percentDiff;
+    }
+
+    const resetDiff = compareSoonestResetAsc(a.leadingMeter, b.leadingMeter);
+    if (resetDiff !== 0) {
+      return resetDiff;
+    }
+
+    return compareAccountsIdentity(a.account, b.account);
+  });
+}
+
+export interface ResetHorizonPoint<T extends QuotaMeter = QuotaMeter> {
+  quota: T;
+  projected: ProjectedQuota<T> & { resetsAt: Date };
+  offsetMs: number;
+  positionPercent: number;
+  beyondHorizon: boolean;
+}
+
+export interface ResetHorizonSummary<T extends QuotaMeter = QuotaMeter> {
+  horizonHours: number;
+  horizonLabel: string;
+  midpointLabel: string;
+  points: ResetHorizonPoint<T>[];
+}
+
+const HORIZON_TIERS_HOURS = [6, 12, 24, 168] as const;
+
+function formatHorizonDurationLabel(hours: number): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    return `+${hours / 24}d`;
+  }
+  return `+${hours}h`;
+}
+
+/**
+ * Projects active future reset windows onto an adaptive Reset Horizon track relative to `now`.
+ */
+export function computeResetHorizon<T extends QuotaMeter>(
+  quotas: readonly T[],
+  now: Date,
+): ResetHorizonSummary<T> {
+  const nowMs = now.getTime();
+  const upcoming = quotas
+    .map((quota) => ({ quota, projected: projectQuota(quota, now) }))
+    .filter(
+      (
+        item,
+      ): item is {
+        quota: T;
+        projected: ProjectedQuota<T> & { resetsAt: Date };
+      } => item.projected.resetsAt !== null && item.projected.resetsAt.getTime() > nowMs,
+    )
+    .sort((a, b) => a.projected.resetsAt.getTime() - b.projected.resetsAt.getTime());
+
+  const maxOffsetHours = upcoming.reduce((max, item) => {
+    const hours = (item.projected.resetsAt.getTime() - nowMs) / 3_600_000;
+    return Math.max(max, hours);
+  }, 0);
+
+  const horizonHours =
+    HORIZON_TIERS_HOURS.find((tier) => maxOffsetHours <= tier) ??
+    HORIZON_TIERS_HOURS[HORIZON_TIERS_HOURS.length - 1];
+  const horizonMs = horizonHours * 3_600_000;
+
+  const points: ResetHorizonPoint<T>[] = upcoming.map(({ quota, projected }) => {
+    const offsetMs = Math.max(0, projected.resetsAt.getTime() - nowMs);
+    const rawPercent = (offsetMs / horizonMs) * 100;
+    const beyondHorizon = offsetMs > horizonMs;
+    const positionPercent = Math.max(3, Math.min(97, rawPercent));
+    return {
+      quota,
+      projected,
+      offsetMs,
+      positionPercent,
+      beyondHorizon,
+    };
+  });
+
+  return {
+    horizonHours,
+    horizonLabel: formatHorizonDurationLabel(horizonHours),
+    midpointLabel: formatHorizonDurationLabel(horizonHours / 2),
+    points,
+  };
 }

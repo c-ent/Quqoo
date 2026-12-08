@@ -4,17 +4,17 @@ Read this when changing data flow, storage, auth, or module boundaries. Only wha
 
 ## Module boundaries
 
-- `src/domain/`: Pure TypeScript quota math, status classification (`Available`, `Low`, `Cooling Down`), countdown calculation, 1-click action transitions (`actions.ts`), reset alert eligibility, `notified_at` duplicate guarding, webhook URL validation, and outbound payload formatting (`notifications.ts`), deterministic screenshot relative-time anchoring and parse normalization (`parse.ts`), parse-confirmation account/meter matching, draft syncing, and shortcut guards (`parse-confirm.ts`), snapshot history sorting, filtering, burn-rate summarization, and formatting (`history.ts`), provider presets/grouping (`providers.ts`), and shared-pool resolution. Must have zero Next.js, network, or database imports.
+- `src/domain/`: Pure TypeScript quota math, status classification (`Available`, `Low`, `Cooling Down`), countdown calculation, 1-click action transitions (`actions.ts`), reset alert eligibility, `notified_at` duplicate guarding, webhook URL validation, and outbound payload formatting (`notifications.ts`), deterministic screenshot relative-time anchoring and parse normalization (`parse.ts`), deterministic regex/heuristic text quota extraction (`text-extractor.ts`), parse-confirmation account/meter matching, draft syncing, and shortcut guards (`parse-confirm.ts`), snapshot history sorting, filtering, burn-rate summarization, and formatting (`history.ts`), provider presets/grouping (`providers.ts`), and shared-pool resolution. Must have zero Next.js, network, or database imports.
 - `src/data/`: Server-only PostgreSQL repository layer; the only module allowed to talk to PostgreSQL (`accounts`, `quotas`, `account_quotas`, and `snapshots`).
-- `src/lib/`: Client-safe capture, formatting, notification, and upload utilities: clipboard paste filtering, target resolution, and local ISO timestamp formatting (`clipboard-paste.ts`), canvas-based client image resize/compression (`image-compress.ts`), `datetime-local` conversion (`datetime-local.ts`), opt-in browser Notification API / `localStorage` alert settings / `/api/notifications/reset` client helpers (`notifications-client.ts`), and `/api/parse` + `/api/quotas/[id]/confirm` client submission (`parse-client.ts`).
-- `src/lib/api/`: Zod v4 request schemas, HTTP error/JSON helpers, Gemini vision screenshot parser (`parse.ts`), and testable Route Handler factories (`accounts.ts`, `quotas.ts`, `snapshots.ts`, `notifications.ts`, `usage.ts`, `http.ts`) shared by `src/app/api/`.
+- `src/lib/`: Client-safe capture, formatting, notification, and upload utilities: clipboard image/text paste filtering, target resolution, and local ISO timestamp formatting (`clipboard-paste.ts`), canvas-based client image resize/compression (`image-compress.ts`), `datetime-local` conversion (`datetime-local.ts`), opt-in browser Notification API / `localStorage` alert settings / `/api/notifications/reset` client helpers (`notifications-client.ts`), and `/api/parse` + `/api/quotas/[id]/confirm` client submission (`parse-client.ts`).
+- `src/lib/api/`: Zod v4 request schemas, HTTP error/JSON helpers, Gemini vision screenshot + deterministic text parse handler (`parse.ts`), and testable Route Handler factories (`accounts.ts`, `quotas.ts`, `snapshots.ts`, `notifications.ts`, `usage.ts`, `http.ts`) shared by `src/app/api/`.
 - `src/app/api/`: Thin Next.js App Router Route Handlers (`accounts/**`, `quotas/**` including `quotas/[id]/confirm/route.ts`, `notifications/reset/route.ts`, `snapshots/route.ts`, `parse/route.ts`, `usage/route.ts`, etc.) that delegate to `src/lib/api/` and return typed JSON responses.
 - `src/app/` and `src/components/`: Next.js pages (`/` dashboard and `/history` Burn-Rate & Limit-Hit History view), layouts, presentation components, and clipboard paste listeners. Never performs raw database queries or direct Gemini API calls from the browser.
 
 ## Data flow
 
-1. **Screenshot Capture (`Ctrl+V`):** The global paste handler captures the clipboard image blob and current client local ISO timestamp, compresses oversized images client-side (keeping payloads well below Vercel's 4.5 MB body limit), and POSTs to `/api/parse`.
-2. **Vision Extraction:** `src/app/api/parse/route.ts` sends the image and local timestamp to the Gemini API (`GEMINI_API_KEY`) with a strict JSON schema, validates the returned JSON, and returns a draft quota update to the client.
+1. **Clipboard / Quick Capture (`Ctrl+V` or Input):** The global paste handler or Quick Update / modal captures either copied usage text or a clipboard screenshot image along with the client's local ISO timestamp. Oversized screenshots are compressed client-side (keeping payloads well below Vercel's 4.5 MB body limit) and POSTed to `/api/parse`.
+2. **Vision & Text Extraction:** `src/app/api/parse/route.ts` sends uploaded images to the Gemini API (`GEMINI_API_KEY`) with a strict JSON schema, or runs `extractQuotaFromText` (`src/domain/text-extractor.ts`) directly for copied text, and returns a normalized draft quota update (`ParsedQuotaResult`) to the client.
 3. **Confirmation & Persistence:** The UI renders the draft in the Confirmation/Quick-Edit toast. On user confirmation, the client submits the update to the quota mutation route, which writes the updated `quotas` row and appends an immutable `snapshots` row via `src/data/`.
 4. **Live Status Projection:** The dashboard passes current `now` ticks into `src/domain/` selectors to group meters into `Available`, `Low (<20%)`, and `Cooling Down` and auto-reset expired windows.
 
@@ -30,14 +30,14 @@ Read this when changing data flow, storage, auth, or module boundaries. Only wha
 
 ## External services
 
-- **Gemini API:** Used exclusively on the server inside `src/app/api/parse/route.ts` with structured JSON schema outputs to extract quota fields from pasted screenshots. When unavailable or rate-limited, `/api/parse` returns an error state and the UI falls back to the manual Quick-Edit toast so the user can still log usage.
+- **Gemini API + Local OCR Backup:** Gemini Vision is used on the server inside `src/app/api/parse/route.ts` with structured JSON schema outputs for pasted screenshots. Copied usage text is parsed free on `/api/parse` via `extractQuotaFromText`. When Gemini is unavailable, missing, or rate-limited, the client automatically falls back to local `tesseract.js` OCR (`src/lib/ocr-client.ts`) + `extractQuotaFromText`, and opens the Quick-Edit toast in manual mode if extraction still fails.
 - **Outbound Webhooks (Optional, Discord/Telegram):** Dispatched asynchronously when a `Cooling Down` meter resets. Failures are logged without blocking dashboard rendering.
 
 ## Decisions
 
 ### D1. Zero-scraping, zero-proxy boundary
 
-- Context: Consumer AI plans (Google AI Pro, Antigravity, Claude Pro, ChatGPT) lack official public quota APIs, and polling unofficial OAuth endpoints or proxying traffic risks account suspension.
+- Context: Consumer AI plans (Gemini, Antigravity, Claude Pro, ChatGPT) lack official public quota APIs, and polling unofficial OAuth endpoints or proxying traffic risks account suspension.
 - Decision: Quqoo MUST NOT implement provider OAuth scraping, cookie extraction, or LLM request proxying. All usage data enters via user-pasted screenshots, manual 1-click triggers, or explicit user-owned webhook pushes (`POST /api/usage`).
 - Consequences: Zero risk of provider Terms of Service bans and universal compatibility across every AI UI/CLI, at the trade-off of snapshot-based rather than continuous background polling.
 

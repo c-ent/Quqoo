@@ -1,6 +1,6 @@
 # Quqoo
 
-Universal AI quota, rate-limit, and credit tracker web app built with Next.js (App Router), TypeScript, Tailwind CSS, PostgreSQL (Supabase/Neon), and the Gemini API, deployed on Vercel.
+Universal AI quota, rate-limit, and credit tracker web app built with Next.js (App Router), TypeScript, Tailwind CSS, PostgreSQL (Supabase/Neon), the Gemini API (for screenshots), and deterministic text extraction (for copied usage text), deployed on Vercel.
 
 ## Commands
 
@@ -14,9 +14,9 @@ Universal AI quota, rate-limit, and credit tracker web app built with Next.js (A
 
 ## Traps and conventions the code does not show
 
-- Never integrate unofficial provider OAuth flows, session cookie scraping, or inference traffic proxies; Quqoo must stay zero-ban-risk by relying on user-pasted screenshots, manual triggers, and explicit webhook pushes.
-- Use the official `@google/genai` SDK (`GoogleGenAI`) on the server only for screenshot parsing; never install legacy `@google/generative-ai` or expose `GEMINI_API_KEY` to client bundles.
-- Always pass the client's current local ISO-8601 timestamp alongside any screenshot sent to `/api/parse` so relative strings (such as "resets in 3h 20m") resolve to an exact UTC `resets_at` timestamp.
+- Never integrate unofficial provider OAuth flows, session cookie scraping, or inference traffic proxies; Quqoo must stay zero-ban-risk by relying on user-pasted screenshots/text, manual triggers, and explicit webhook pushes.
+- Use the official `@google/genai` SDK (`GoogleGenAI`) on the server only for screenshot parsing (`POST /api/parse`); never install legacy `@google/generative-ai` or expose `GEMINI_API_KEY` to client bundles. Copied usage text sent to `/api/parse` is handled free via `src/domain/text-extractor.ts`.
+- Always pass the client's current local ISO-8601 timestamp alongside any screenshot or text sent to `/api/parse` so relative strings (such as "resets in 3h 20m") resolve to an exact UTC `resets_at` timestamp.
 - A single quota meter can belong to a shared pool linked to multiple surfaces (such as Claude Web and Claude Code); always update the underlying meter record rather than duplicating quota state per surface.
 - All time-dependent quota status calculations (`Available`, `Low`, `Cooling Down`) must accept `now: Date` as an explicit parameter instead of calling `new Date()` inside pure domain logic.
 - Vercel serverless functions run on a read-only filesystem and enforce a 4.5 MB request body limit: always use hosted PostgreSQL (`DATABASE_URL`) rather than local SQLite files, and compress pasted clipboard images client-side before uploading to `/api/parse`.
@@ -57,3 +57,21 @@ One task per session. A session starts with a clean context and ends when its ta
 - Commit messages use Conventional Commits types (`feat`, `fix`, `chore`, `docs`, `refactor`, `style`, `test`, `perf`); see Commits in `docs/agent/conventions.md`.
 - Commit messages and PR descriptions never credit the agent: no `Co-Authored-By` trailer, no "Generated with" line, no agent name as author.
 - Leave changes uncommitted in the working tree for the owner to review, unless the owner asks for a commit.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

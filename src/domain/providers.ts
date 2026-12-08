@@ -1,7 +1,6 @@
 import { DEFAULT_ROLLING_WINDOW_MINUTES, type QuotaType } from "./quota";
 
 export const PROVIDER_PRESETS = [
-  "Google AI Pro",
   "Antigravity",
   "Claude",
   "ChatGPT",
@@ -12,9 +11,27 @@ export const PROVIDER_PRESETS = [
 
 export type ProviderPreset = (typeof PROVIDER_PRESETS)[number];
 
+export type ProviderIconKey =
+  | "antigravity"
+  | "claude"
+  | "chatgpt"
+  | "gemini"
+  | "github-copilot"
+  | "cursor"
+  | "custom";
+
 export interface ProviderGroup<T> {
   provider: string;
   accounts: T[];
+}
+
+export interface ProviderScopedWorkspace<
+  TAccount extends { id: string; provider: string },
+  TQuota extends { account_ids: readonly string[] },
+> {
+  activeProvider: string;
+  accounts: TAccount[];
+  quotas: TQuota[];
 }
 
 export interface DefaultMeterPreset {
@@ -22,6 +39,10 @@ export interface DefaultMeterPreset {
   window_minutes: number | null;
   remaining_value: number;
   max_value: number;
+}
+
+export interface StarterQuotaPreset extends DefaultMeterPreset {
+  type: QuotaType;
 }
 
 const PRESET_ORDER = new Map<string, number>(
@@ -33,6 +54,26 @@ const PRESET_ORDER = new Map<string, number>(
  */
 export function isPresetProvider(provider: string): boolean {
   return PROVIDER_PRESETS.includes(provider as ProviderPreset);
+}
+
+const PROVIDER_ICON_ALIASES: Record<string, ProviderIconKey> = {
+  antigravity: "antigravity",
+  claude: "claude",
+  anthropic: "claude",
+  chatgpt: "chatgpt",
+  openai: "chatgpt",
+  gemini: "gemini",
+  "github copilot": "github-copilot",
+  copilot: "github-copilot",
+  cursor: "cursor",
+};
+
+/**
+ * Resolves a provider name (built-in preset or custom) to a deterministic icon key.
+ */
+export function resolveProviderIconKey(provider: string): ProviderIconKey {
+  const normalized = provider.trim().toLowerCase().replace(/\s+/g, " ");
+  return PROVIDER_ICON_ALIASES[normalized] ?? "custom";
 }
 
 /**
@@ -75,6 +116,50 @@ export function groupAccountsByProvider<T extends { provider: string }>(
 }
 
 /**
+ * Filters accounts and linked quota meters to a single provider, or keeps all when `"all"`
+ * or when the requested provider has no matching accounts.
+ */
+export function scopeAccountsAndQuotasByProvider<
+  TAccount extends { id: string; provider: string },
+  TQuota extends { account_ids: readonly string[] },
+>(
+  accounts: readonly TAccount[],
+  quotas: readonly TQuota[],
+  providerFilter: string,
+): ProviderScopedWorkspace<TAccount, TQuota> {
+  const normalizedFilter = providerFilter.trim();
+  if (!normalizedFilter || normalizedFilter === "all") {
+    return {
+      activeProvider: "all",
+      accounts: [...accounts],
+      quotas: [...quotas],
+    };
+  }
+
+  const scopedAccounts = accounts.filter(
+    (account) => account.provider.trim() === normalizedFilter,
+  );
+  if (scopedAccounts.length === 0) {
+    return {
+      activeProvider: "all",
+      accounts: [...accounts],
+      quotas: [...quotas],
+    };
+  }
+
+  const scopedAccountIds = new Set(scopedAccounts.map((account) => account.id));
+  const scopedQuotas = quotas.filter((quota) =>
+    quota.account_ids.some((accountId) => scopedAccountIds.has(accountId)),
+  );
+
+  return {
+    activeProvider: normalizedFilter,
+    accounts: scopedAccounts,
+    quotas: scopedQuotas,
+  };
+}
+
+/**
  * Returns default meter settings for each supported quota type.
  */
 export function getDefaultMeterPreset(type: QuotaType): DefaultMeterPreset {
@@ -100,4 +185,50 @@ export function getDefaultMeterPreset(type: QuotaType): DefaultMeterPreset {
     remaining_value: 100,
     max_value: 100,
   };
+}
+
+/**
+ * Returns a sensible default starter quota tracker for a newly created account
+ * so accounts work immediately without requiring a separate meter-setup step.
+ */
+export function getDefaultStarterQuotaForProvider(provider: string): StarterQuotaPreset {
+  const iconKey = resolveProviderIconKey(provider);
+
+  switch (iconKey) {
+    case "chatgpt":
+      return {
+        name: "Session Limit",
+        type: "rolling",
+        window_minutes: 180,
+        remaining_value: 100,
+        max_value: 100,
+      };
+    case "github-copilot":
+      return {
+        name: "Monthly Requests",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      };
+    case "cursor":
+      return {
+        name: "Fast Requests",
+        type: "credits",
+        window_minutes: null,
+        remaining_value: 500,
+        max_value: 500,
+      };
+    case "claude":
+    case "antigravity":
+    case "gemini":
+    default:
+      return {
+        name: "5h Session",
+        type: "rolling",
+        window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+        remaining_value: 100,
+        max_value: 100,
+      };
+  }
 }

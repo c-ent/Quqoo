@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   PROVIDER_PRESETS,
   getDefaultMeterPreset,
+  getDefaultStarterQuotaForProvider,
   groupAccountsByProvider,
   isPresetProvider,
+  resolveProviderIconKey,
+  scopeAccountsAndQuotasByProvider,
 } from "./providers";
 
 describe("provider presets and grouping", () => {
   it("includes all required built-in provider presets", () => {
     expect(PROVIDER_PRESETS).toEqual([
-      "Google AI Pro",
       "Antigravity",
       "Claude",
       "ChatGPT",
@@ -21,8 +23,26 @@ describe("provider presets and grouping", () => {
 
   it("identifies preset vs custom providers", () => {
     expect(isPresetProvider("Claude")).toBe(true);
-    expect(isPresetProvider("Google AI Pro")).toBe(true);
+    expect(isPresetProvider("Gemini")).toBe(true);
+    expect(isPresetProvider("Google AI Pro")).toBe(false);
     expect(isPresetProvider("Perplexity")).toBe(false);
+  });
+
+  it("resolves every built-in preset and common alias to its provider icon key", () => {
+    expect(PROVIDER_PRESETS.map((preset) => resolveProviderIconKey(preset))).toEqual([
+      "antigravity",
+      "claude",
+      "chatgpt",
+      "gemini",
+      "github-copilot",
+      "cursor",
+    ]);
+    expect(resolveProviderIconKey("  claude  ")).toBe("claude");
+    expect(resolveProviderIconKey("OpenAI")).toBe("chatgpt");
+    expect(resolveProviderIconKey("Anthropic")).toBe("claude");
+    expect(resolveProviderIconKey("Copilot")).toBe("github-copilot");
+    expect(resolveProviderIconKey("Perplexity")).toBe("custom");
+    expect(resolveProviderIconKey("__custom__")).toBe("custom");
   });
 
   it("groups accounts by provider with presets ordered first and custom providers alphabetical", () => {
@@ -65,5 +85,72 @@ describe("provider presets and grouping", () => {
       remaining_value: 100,
       max_value: 100,
     });
+  });
+
+  it("provides sensible starter quota defaults for built-in and custom providers", () => {
+    expect(getDefaultStarterQuotaForProvider("Claude")).toEqual({
+      name: "5h Session",
+      type: "rolling",
+      window_minutes: 300,
+      remaining_value: 100,
+      max_value: 100,
+    });
+    expect(getDefaultStarterQuotaForProvider("ChatGPT")).toEqual({
+      name: "Session Limit",
+      type: "rolling",
+      window_minutes: 180,
+      remaining_value: 100,
+      max_value: 100,
+    });
+    expect(getDefaultStarterQuotaForProvider("Cursor")).toEqual({
+      name: "Fast Requests",
+      type: "credits",
+      window_minutes: null,
+      remaining_value: 500,
+      max_value: 500,
+    });
+    expect(getDefaultStarterQuotaForProvider("GitHub Copilot")).toEqual({
+      name: "Monthly Requests",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 100,
+      max_value: 100,
+    });
+    expect(getDefaultStarterQuotaForProvider("Perplexity")).toEqual({
+      name: "5h Session",
+      type: "rolling",
+      window_minutes: 300,
+      remaining_value: 100,
+      max_value: 100,
+    });
+  });
+
+  it("scopes accounts and linked quotas to a selected provider and falls back to all when missing", () => {
+    const accounts = [
+      { id: "a1", provider: "Antigravity", label: "DachWade" },
+      { id: "a2", provider: "Claude", label: "Main" },
+      { id: "a3", provider: "Antigravity", label: "Haze" },
+    ];
+    const quotas = [
+      { id: "q1", account_ids: ["a1"] },
+      { id: "q2", account_ids: ["a2"] },
+      { id: "q3", account_ids: ["a1", "a3"] },
+    ];
+
+    expect(scopeAccountsAndQuotasByProvider(accounts, quotas, "all")).toEqual({
+      activeProvider: "all",
+      accounts,
+      quotas,
+    });
+
+    const antigravityOnly = scopeAccountsAndQuotasByProvider(accounts, quotas, "Antigravity");
+    expect(antigravityOnly.activeProvider).toBe("Antigravity");
+    expect(antigravityOnly.accounts.map((a) => a.id)).toEqual(["a1", "a3"]);
+    expect(antigravityOnly.quotas.map((q) => q.id)).toEqual(["q1", "q3"]);
+
+    const missingProvider = scopeAccountsAndQuotasByProvider(accounts, quotas, "Cursor");
+    expect(missingProvider.activeProvider).toBe("all");
+    expect(missingProvider.accounts).toEqual(accounts);
+    expect(missingProvider.quotas).toEqual(quotas);
   });
 });

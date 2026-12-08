@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T08:50:00.000Z",
+  "title": "Design System: Quqoo",
+  "extensions": {
+    "colorMeta": {
+      "accent-primary": {
+        "role": "primary",
+        "displayName": "Monochrome Ink",
+        "canonical": "#f4f4f6",
+        "tonalRamp": ["#09090b", "#18181b", "#27272a", "#3f3f46", "#71717a", "#a1a1aa", "#e4e4e7", "#f4f4f6"]
+      },
+      "accent-text": {
+        "role": "primary",
+        "displayName": "Electric Indigo",
+        "canonical": "#818cf8",
+        "tonalRamp": ["#1e1b4b", "#312e81", "#3730a3", "#4338ca", "#4f46e5", "#6366f1", "#818cf8", "#e0e7ff"]
+      },
+      "surface-rail": {
+        "role": "neutral",
+        "displayName": "Obsidian Rail",
+        "canonical": "#09090b",
+        "tonalRamp": ["#09090b", "#0c0d10", "#121317", "#22242c", "#52525b", "#8f93a1", "#e5e7eb", "#f4f5f7"]
+      },
+      "surface-canvas": {
+        "role": "neutral",
+        "displayName": "Studio Canvas",
+        "canonical": "#0c0d10",
+        "tonalRamp": ["#09090b", "#0c0d10", "#121317", "#1a1c22", "#323642", "#8f93a1", "#e5e7eb", "#f9fafb"]
+      },
+      "surface-card": {
+        "role": "neutral",
+        "displayName": "Card Plane",
+        "canonical": "#121317",
+        "tonalRamp": ["#090a0d", "#0c0d10", "#121317", "#1a1c22", "#22242c", "#5c6370", "#e5e7eb", "#ffffff"]
+      },
+      "status-available": {
+        "role": "semantic",
+        "displayName": "Signal Emerald",
+        "canonical": "#10b981",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#059669", "#10b981", "#6ee7b7", "#ecfdf5"]
+      },
+      "status-low": {
+        "role": "semantic",
+        "displayName": "Signal Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fcd34d", "#fffbeb"]
+      },
+      "status-cooling": {
+        "role": "semantic",
+        "displayName": "Signal Crimson",
+        "canonical": "#dc2626",
+        "tonalRamp": ["#450a0a", "#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5", "#fef2f2"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Workspace Header", "purpose": "Top route title." },
+      "title": { "displayName": "Section Title", "purpose": "Dispatch spotlight, group headers, and modal titles." },
+      "body": { "displayName": "Body / Row", "purpose": "Account labels, meter names, and navigation." },
+      "label": { "displayName": "Table Header", "purpose": "Uppercase column headers and filter labels." },
+      "mono": { "displayName": "Telemetry Mono", "purpose": "Tabular countdowns, UTC timestamps, horizon labels, and hints." }
+    },
+    "shadows": [
+      {
+        "name": "shadow-popover",
+        "value": "0 16px 36px -6px rgba(0, 0, 0, 0.65), 0 2px 10px -2px rgba(0, 0, 0, 0.45)",
+        "purpose": "Floating overflow row menus and ParseConfirmToast."
+      },
+      {
+        "name": "shadow-modal",
+        "value": "0 28px 60px -14px rgba(0, 0, 0, 0.8)",
+        "purpose": "Blocking account, quota, notifications, and confirm dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "transition-standard",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Hover, active, and filter state transitions; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast monochrome primary action button used for Add account, Confirm, and Save actions.",
+      "html": "<button class=\"ds-btn-primary\">Add account</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 8px; border: none; background: var(--accent-primary, #f4f4f6); color: var(--accent-ink, #09090b); font-size: 12px; font-weight: 600; cursor: pointer; }"
+    },
+    {
+      "name": "Capacity Gauge",
+      "kind": "meter",
+      "description": "Continuous capsule progress bar mapped to semantic quota status.",
+      "html": "<div class=\"ds-gauge\" role=\"progressbar\" aria-valuenow=\"75\"></div>",
+      "css": ".ds-gauge { width: 100%; height: 6px; border-radius: 9999px; background: var(--surface-inset, #090a0d); overflow: hidden; }"
+    },
+    {
+      "name": "Dispatch Spotlight",
+      "kind": "card",
+      "description": "Pinned Use Next / Next Window strip above the Fleet Matrix.",
+      "html": "<section class=\"ds-spotlight\">Use next · Claude · Work #1</section>",
+      "css": ".ds-spotlight { border-radius: 12px; border: 1px solid var(--border-subtle, #22242c); background: var(--surface-card, #121317); padding: 16px 20px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Minimal Obsidian & Monochrome Studio",
+    "overview": "Quqoo is an Operate-mode AI quota and rate-limit workbench with deep obsidian dark surfaces, crisp studio light surfaces, monochrome primary actions, and restrained Electric Indigo indicators.",
+    "keyCharacteristics": [
+      "Deep obsidian dark surfaces and crisp studio white/alabaster light surfaces with 1px hairline borders.",
+      "High-contrast monochrome primary CTAs (#f4f4f6 dark / #111216 light) paired with restrained Electric Indigo (#818cf8 dark / #4f46e5 light) for focus, active targets, and shared pools.",
+      "DispatchSpotlight pinning the next ready account or soonest opening cooldown window above the Fleet Matrix.",
+      "Continuous capsule CapacityGauge and hairline Reset Horizon timeline track.",
+      "Mandatory 44px (min-h-11) interactive hit targets and tabular-nums alignment on all live countdowns and numeric balances."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Electric Indigo is reserved for shared-pool indicators, active Ctrl+V targets, inline icons, and focus rings—never loud decorative fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic-Only Status Rule",
+        "body": "Emerald, amber, and red appear strictly where quota state (Available, Low, Cooling Down) or limit hits carry operational meaning.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numerals Rule",
+        "body": "Every live countdown, remaining balance, percentage badge, and summary counter carries tabular-nums so 1-second timer ticks never shift layout columns.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Matrix panels, timeline cards, and navigation rails carry zero drop shadows at rest; shadows belong exclusively to floating menus, toasts, and modal overlays.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep all color values mapped to CSS variables in src/app/globals.css so both Dark and Light themes update coherently.",
+      "Do preserve min-h-11 (44px) hit targets on every interactive button, filter item, and menu action."
+    ],
+    "donts": [
+      "Don't hardcode raw hex values inside React components.",
+      "Don't add eyebrow/kicker labels above headings, one-sided accent border bars, or retro/decorative textures."
+    ]
+  }
+}

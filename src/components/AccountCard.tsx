@@ -1,12 +1,16 @@
 "use client";
 
-import type { KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertOctagon,
+  Camera,
+  ChevronDown,
   Crosshair,
   Link2,
+  MoreHorizontal,
+  MoreVertical,
   Pencil,
-  Play,
   Plus,
   RotateCcw,
   Trash2,
@@ -14,11 +18,16 @@ import {
 } from "lucide-react";
 import type { AccountWithQuotas, QuotaWithAccountIds } from "@/data/repository";
 import {
+  formatHumanCountdown,
   formatRemainingPercent,
+  pickSummaryMeterForAccount,
   type ProjectedQuota,
   type QuotaStatus,
 } from "@/domain/quota";
-import { ProfileHintCopyButton } from "./ProfileHintCopyButton";
+import { resolveAccountDisplay } from "@/domain/privacy";
+import { useHideEmails } from "@/lib/privacy-client";
+import { CapacityGauge } from "./CapacityGauge";
+import { ProviderIcon } from "./ProviderIcon";
 
 export interface AccountCardProps {
   account: AccountWithQuotas;
@@ -35,25 +44,32 @@ export interface AccountCardProps {
   onEditQuota: (account: AccountWithQuotas, quota: QuotaWithAccountIds) => void;
   onUnlinkQuota: (quotaId: string, accountId: string) => void;
   onDeleteQuota: (quota: QuotaWithAccountIds) => void;
-  onStartSession?: (
-    account: AccountWithQuotas,
-    projected: ProjectedQuota<QuotaWithAccountIds>,
-  ) => void;
+  onUpdateFromScreenshot?: (account: AccountWithQuotas) => void;
   onHitLimit?: (account: AccountWithQuotas, quota: QuotaWithAccountIds) => void;
   busy?: boolean;
   emptyMessage?: string;
+  hideProvider?: boolean;
+}
+
+export const FLEET_MATRIX_GRID_CLASSES =
+  "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.35fr)_minmax(136px,1fr)_minmax(116px,0.85fr)_152px]";
+
+interface MenuAnchorState {
+  scope: "account" | "quota";
+  quota: QuotaWithAccountIds | null;
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+  maxHeight: number;
 }
 
 const STATUS_BADGE_CLASSES: Record<QuotaStatus, string> = {
-  Available: "bg-[var(--status-available-bg)] text-[var(--status-available-ink)]",
-  Low: "bg-[var(--status-low-bg)] text-[var(--status-low-ink)]",
-  "Cooling Down": "bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]",
-};
-
-const STATUS_BAR_VAR: Record<QuotaStatus, string> = {
-  Available: "var(--status-available)",
-  Low: "var(--status-low)",
-  "Cooling Down": "var(--status-cooling)",
+  Available:
+    "border border-[var(--status-available-border)] bg-[var(--status-available-bg)] text-[var(--status-available-ink)]",
+  Low: "border border-[var(--status-low-border)] bg-[var(--status-low-bg)] text-[var(--status-low-ink)]",
+  "Cooling Down":
+    "border border-[var(--status-cooling-border)] bg-[var(--status-cooling-bg)] text-[var(--status-cooling-ink)]",
 };
 
 function formatWindowSummary(minutes: number | null): string | null {
@@ -61,16 +77,22 @@ function formatWindowSummary(minutes: number | null): string | null {
     return null;
   }
   if (minutes % 60 === 0) {
-    return `${minutes / 60}h window`;
+    return `${minutes / 60}h`;
   }
-  return `${minutes}m window`;
+  return `${minutes}m`;
 }
 
 function formatResetAtDisplay(date: Date | null): string | null {
   if (!date) {
     return null;
   }
-  return `${date.toISOString().replace("T", " ").slice(0, 16)} UTC`;
+  return date.toLocaleTimeString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
 export function AccountCard({
@@ -88,11 +110,59 @@ export function AccountCard({
   onEditQuota,
   onUnlinkQuota,
   onDeleteQuota,
-  onStartSession,
+  onUpdateFromScreenshot,
   onHitLimit,
   busy = false,
-  emptyMessage = "No quota meters attached yet. Add a rolling, weekly, or credits meter or link an existing shared pool.",
+  emptyMessage = "No limit set up yet",
+  hideProvider = false,
 }: AccountCardProps) {
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchorState | null>(null);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const hideEmails = useHideEmails();
+  const display = resolveAccountDisplay(account, hideEmails);
+  const summaryMeter = pickSummaryMeterForAccount(projectedMeters);
+  const trimmedHint = display.secondary ?? "";
+
+  useEffect(() => {
+    if (!menuAnchor) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (menuRef.current && target instanceof Node && menuRef.current.contains(target)) {
+        return;
+      }
+      setMenuAnchor(null);
+    };
+
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuAnchor(null);
+      }
+    };
+
+    const handleScrollOrResize = (event: Event) => {
+      const target = event.target;
+      if (menuRef.current && target instanceof Node && menuRef.current.contains(target)) {
+        return;
+      }
+      setMenuAnchor(null);
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
+  }, [menuAnchor]);
+
   const togglePasteTarget = () => {
     if (isPasteTarget) {
       onClearPasteTarget?.();
@@ -101,15 +171,15 @@ export function AccountCard({
     }
   };
 
-  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+  const handleRowClick = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, a, input, select, textarea")) {
+    if (target?.closest("button, a, input, select, textarea, [role='menu']")) {
       return;
     }
     togglePasteTarget();
   };
 
-  const handleCardKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) {
       return;
     }
@@ -119,13 +189,139 @@ export function AccountCard({
     }
   };
 
+  const openMenu = (
+    event: MouseEvent<HTMLButtonElement>,
+    scope: "account" | "quota",
+    quota: QuotaWithAccountIds | null,
+  ) => {
+    event.stopPropagation();
+    const nextQuotaId = quota?.id ?? null;
+    if (
+      menuAnchor &&
+      menuAnchor.scope === scope &&
+      (menuAnchor.quota?.id ?? null) === nextQuotaId
+    ) {
+      setMenuAnchor(null);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const spaceAbove = Math.max(0, rect.top - 12);
+    const openUpward = spaceBelow < 280 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(160, openUpward ? spaceAbove - 6 : spaceBelow - 6);
+
+    const horizontalAnchor =
+      scope === "account"
+        ? { left: Math.max(12, Math.min(rect.left, window.innerWidth - 236)) }
+        : { right: Math.max(12, window.innerWidth - rect.right) };
+
+    setMenuAnchor({
+      scope,
+      quota,
+      ...(openUpward
+        ? { bottom: Math.max(12, window.innerHeight - rect.top + 6) }
+        : { top: Math.max(12, rect.bottom + 6) }),
+      ...horizontalAnchor,
+      maxHeight,
+    });
+  };
+
+  const renderAccountIdentity = (isContinuation: boolean) => {
+    if (isContinuation) {
+      return <div className="hidden md:block" aria-hidden="true" />;
+    }
+
+    return (
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <button
+            type="button"
+            onClick={(event) => openMenu(event, "account", null)}
+            disabled={busy}
+            aria-haspopup="menu"
+            aria-expanded={menuAnchor !== null && menuAnchor.scope === "account"}
+            aria-label={`Account actions for ${display.inlineLabel}`}
+            title={`Account actions for ${display.inlineLabel}`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+          >
+            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <span
+            aria-hidden="true"
+            className="mt-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+          >
+            <ProviderIcon provider={account.provider} className="h-4 w-4" />
+          </span>
+
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
+                {display.primary}
+              </span>
+              {isPasteTarget ? (
+                <span
+                  title="Pressing Ctrl+V updates this account"
+                  aria-label="Pinned for Ctrl+V paste"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent-text)]"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  <Crosshair className="h-3 w-3" aria-hidden="true" />
+                  Paste target
+                </span>
+              ) : null}
+            </div>
+
+            {trimmedHint ? (
+              <div
+                className="truncate text-xs text-[var(--ink-secondary)]"
+                title={trimmedHint}
+              >
+                {trimmedHint}
+              </div>
+            ) : null}
+
+            {!hideProvider || display.notes ? (
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--ink-tertiary)]">
+                {!hideProvider ? <span className="truncate">{account.provider}</span> : null}
+                {!hideProvider && display.notes ? <span aria-hidden="true">·</span> : null}
+                {display.notes ? (
+                  <span className="truncate" title={display.notes}>
+                    {display.notes}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {onUpdateFromScreenshot ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onUpdateFromScreenshot(account);
+            }}
+            disabled={busy}
+            title={`Update ${display.inlineLabel} via text or screenshot`}
+            aria-label={`Update ${display.inlineLabel} via text or screenshot`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--accent-text)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+          >
+            <Camera className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
-    <article
+    <div
       tabIndex={0}
       data-account-id={account.id}
       data-paste-target={isPasteTarget ? "true" : "false"}
-      aria-label={`${account.provider} ${account.label}${isPasteTarget ? " (active Ctrl+V paste target)" : ""}`}
-      onClick={handleCardClick}
+      aria-label={`${account.provider} ${display.inlineLabel}${isPasteTarget ? " (active Ctrl+V paste target)" : ""}`}
+      onClick={handleRowClick}
       onFocus={(event) => {
         if (event.target === event.currentTarget) {
           onSelectPasteTarget(account.id);
@@ -133,287 +329,606 @@ export function AccountCard({
       }}
       onMouseEnter={() => onHoverStart?.(account.id)}
       onMouseLeave={() => onHoverEnd?.(account.id)}
-      onKeyDown={handleCardKeyDown}
-      className={`flex cursor-pointer flex-col justify-between gap-4 rounded-xl border bg-[var(--surface-card)] p-5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
+      onKeyDown={handleRowKeyDown}
+      className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ring)] ${
         isPasteTarget
-          ? "border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/30"
-          : "border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/60"
+          ? "bg-[var(--accent-subtle)]"
+          : "md:hover:bg-[var(--surface-elevated)]/45"
       }`}
     >
-      <div className="space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-primary)]">
-                {account.provider}
-              </span>
-              <h3 className="truncate text-base font-semibold text-[var(--ink-primary)]">
-                {account.label}
-              </h3>
+      {/* Mobile (<md): Compact summary-first card with tap-to-expand details */}
+      <div className="md:hidden">
+        {projectedMeters.length === 0 || !summaryMeter ? (
+          <div className="space-y-2 px-3.5 py-3">
+            {renderAccountIdentity(false)}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pl-12 text-xs text-[var(--ink-tertiary)]">
+              <span>{emptyMessage}</span>
+              <button
+                type="button"
+                onClick={() => onAddQuota(account)}
+                disabled={busy}
+                aria-label={`Add or link quota meter for ${display.inlineLabel}`}
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[var(--accent-text)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Set up limit</span>
+              </button>
             </div>
-
-            {account.notes ? (
-              <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                {account.notes}
-              </p>
-            ) : null}
           </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
+        ) : (
+          <div>
             <button
               type="button"
-              onClick={togglePasteTarget}
-              aria-pressed={isPasteTarget}
-              aria-label={
-                isPasteTarget
-                  ? `Clear active Ctrl+V paste target for ${account.provider} ${account.label}`
-                  : `Set ${account.provider} ${account.label} as active Ctrl+V paste target`
-              }
-              title={
-                isPasteTarget
-                  ? "Active Ctrl+V paste target (click to clear)"
-                  : "Scope Ctrl+V paste to this account"
-              }
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
-                isPasteTarget
-                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--surface-canvas)]"
-                  : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)]"
-              }`}
+              onClick={() => setMobileExpanded((prev) => !prev)}
+              aria-expanded={mobileExpanded}
+              aria-label={`${display.inlineLabel} overall limit ${formatRemainingPercent(summaryMeter.remainingPercent)}${
+                projectedMeters.length > 1 ? `, ${projectedMeters.length} limits` : ""
+              }. ${mobileExpanded ? "Collapse" : "Expand"} details`}
+              className="w-full px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-elevated)]/35 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-ring)]"
             >
-              <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{isPasteTarget ? "Paste target" : "Target"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onEditAccount(account)}
-              disabled={busy}
-              aria-label={`Edit account ${account.label}`}
-              title="Edit account"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] disabled:opacity-50"
-            >
-              <Pencil className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onDeleteAccount(account)}
-              disabled={busy}
-              aria-label={`Delete account ${account.label}`}
-              title="Delete account"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--status-cooling)] hover:text-[var(--status-cooling)] disabled:opacity-50"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <ProfileHintCopyButton
-          profileHint={account.profile_hint}
-          accountLabel={account.label}
-        />
-
-        <div className="space-y-2.5 pt-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
-              Quota meters ({projectedMeters.length})
-            </span>
-            <button
-              type="button"
-              onClick={() => onAddQuota(account)}
-              disabled={busy}
-              aria-label={`Add or link quota meter for ${account.label}`}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-primary)] disabled:opacity-50"
-            >
-              <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
-              Add / link meter
-            </button>
-          </div>
-
-          {projectedMeters.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3.5 py-3 text-xs text-[var(--ink-secondary)]">
-              {emptyMessage}
-            </div>
-          ) : (
-            <ul className="space-y-2.5">
-              {projectedMeters.map((projected) => {
-                const fullQuota = projected.meter;
-                const siblingLabels = fullQuota.account_ids
-                  .filter((id) => id !== account.id)
-                  .map((id) => accountLabelById.get(id))
-                  .filter((name): name is string => Boolean(name));
-                const isShared = fullQuota.account_ids.length > 1;
-                const windowSummary = formatWindowSummary(fullQuota.window_minutes);
-                const resetDisplay = formatResetAtDisplay(projected.resetsAt);
-
-                return (
-                  <li
-                    key={fullQuota.id}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5"
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-[var(--ink-primary)]">
-                            {fullQuota.name}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS_BADGE_CLASSES[projected.status]}`}
-                          >
-                            {projected.status}
-                          </span>
-                          {projected.autoReset ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-available)]/50 bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-available-ink)]">
-                              <RotateCcw className="h-3 w-3 text-[var(--status-available)]" aria-hidden="true" />
-                              Auto-reset
-                            </span>
-                          ) : null}
-                          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2 py-0.5 text-[11px] capitalize text-[var(--ink-secondary)]">
-                            {fullQuota.type}
-                            {windowSummary ? ` · ${windowSummary}` : ""}
-                          </span>
-                        </div>
+                    <ProviderIcon provider={account.provider} className="h-3.5 w-3.5" />
+                  </span>
 
-                        {isShared ? (
-                          <p className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-primary)]">
-                            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>
-                              Shared pool ({fullQuota.account_ids.length} linked):{" "}
-                              {siblingLabels.join(", ")}
-                            </span>
-                          </p>
-                        ) : null}
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onEditQuota(account, fullQuota)}
-                          disabled={busy}
-                          aria-label={`Edit meter ${fullQuota.name}`}
-                          title="Edit meter"
-                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--ink-primary)] disabled:opacity-50"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-
-                        {isShared ? (
-                          <button
-                            type="button"
-                            onClick={() => onUnlinkQuota(fullQuota.id, account.id)}
-                            disabled={busy}
-                            aria-label={`Unlink ${fullQuota.name} from ${account.label}`}
-                            title="Unlink from this account (keeps meter on other linked accounts)"
-                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--status-low)] hover:text-[var(--status-low)] disabled:opacity-50"
-                          >
-                            <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        ) : null}
-
-                        <button
-                          type="button"
-                          onClick={() => onDeleteQuota(fullQuota)}
-                          disabled={busy}
-                          aria-label={`Delete meter ${fullQuota.name}`}
-                          title="Delete meter"
-                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--status-cooling)] hover:text-[var(--status-cooling)] disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                        <span className="font-medium text-[var(--ink-primary)]">
-                          {projected.remainingValue} / {projected.maxValue} (
-                          {formatRemainingPercent(projected.remainingPercent)})
-                        </span>
-                        {projected.countdown === null && resetDisplay ? (
-                          <span className="text-[var(--ink-secondary)]">
-                            Resets {resetDisplay}
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-canvas)]">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${Math.max(0, Math.min(100, projected.remainingPercent))}%`,
-                            backgroundColor: STATUS_BAR_VAR[projected.status],
-                          }}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
+                        {display.primary}
+                      </span>
+                      {isPasteTarget ? (
+                        <Crosshair
+                          className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                          aria-label="Pinned for Ctrl+V paste"
                         />
+                      ) : null}
+                      {!hideProvider ? (
+                        <span className="truncate text-[11px] text-[var(--ink-tertiary)]">
+                          · {account.provider}
+                        </span>
+                      ) : null}
+                    </div>
+                    {trimmedHint ? (
+                      <div
+                        className="truncate text-xs text-[var(--ink-secondary)]"
+                        title={trimmedHint}
+                      >
+                        {trimmedHint}
                       </div>
+                    ) : null}
+                  </div>
+                </div>
 
-                      {projected.countdown !== null ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs">
-                          <span className="text-[var(--ink-secondary)]">
-                            {projected.status === "Cooling Down" ? "Ready in" : "Resets in"}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
+                  <span
+                    className={`whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${STATUS_BADGE_CLASSES[summaryMeter.status]}`}
+                    style={{ fontFamily: "var(--font-mono)" }}
+                  >
+                    {formatRemainingPercent(summaryMeter.remainingPercent)}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[var(--ink-tertiary)] transition-transform ${
+                      mobileExpanded ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2">
+                <CapacityGauge
+                  percent={summaryMeter.remainingPercent}
+                  status={summaryMeter.status}
+                  label={`${display.inlineLabel} overall limit`}
+                  size="sm"
+                />
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex min-w-0 items-center gap-1.5 text-[var(--ink-tertiary)]">
+                  <span className="truncate">{summaryMeter.meter.name}</span>
+                  {projectedMeters.length > 1 ? (
+                    <span className="shrink-0">· {projectedMeters.length} limits</span>
+                  ) : null}
+                </div>
+
+                <span
+                  className="shrink-0 font-mono font-medium tabular-nums text-[var(--ink-secondary)]"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  {summaryMeter.remainingMs !== null
+                    ? formatHumanCountdown(summaryMeter.remainingMs)
+                    : formatResetAtDisplay(summaryMeter.resetsAt) ??
+                      (summaryMeter.meter.type === "rolling" ? "Idle" : "No reset")}
+                </span>
+              </div>
+            </button>
+
+            {mobileExpanded ? (
+              <div className="border-t border-[var(--border-subtle)]/70 bg-[var(--surface-inset)]/45">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)]/60 px-3.5 py-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {onUpdateFromScreenshot ? (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateFromScreenshot(account)}
+                        disabled={busy}
+                        aria-label={`Update ${display.inlineLabel} via text or screenshot`}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--accent-text)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+                      >
+                        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Update</span>
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => onAddQuota(account)}
+                      disabled={busy}
+                      aria-label={`Add or link quota meter for ${display.inlineLabel}`}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Add limit</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(event) => openMenu(event, "account", null)}
+                    disabled={busy}
+                    aria-haspopup="menu"
+                    aria-expanded={menuAnchor !== null && menuAnchor.scope === "account"}
+                    aria-label={`Account actions for ${display.inlineLabel}`}
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                  >
+                    <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="divide-y divide-[var(--border-subtle)]/60">
+                  {projectedMeters.map((projected) => {
+                    const fullQuota = projected.meter;
+                    const isShared = fullQuota.account_ids.length > 1;
+                    const windowSummary = formatWindowSummary(fullQuota.window_minutes);
+                    const resetDisplay = formatResetAtDisplay(projected.resetsAt);
+
+                    return (
+                      <div
+                        key={`mobile-${fullQuota.id}`}
+                        className="flex items-center gap-2 px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate text-xs font-medium text-[var(--ink-primary)]">
+                                {fullQuota.name}
+                              </span>
+                              {isShared ? (
+                                <Link2
+                                  className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                                  aria-label={`Shared across ${fullQuota.account_ids.length} accounts`}
+                                />
+                              ) : null}
+                            </div>
+
                             <span
-                              className="font-mono text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
+                              className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${STATUS_BADGE_CLASSES[projected.status]}`}
                               style={{ fontFamily: "var(--font-mono)" }}
                             >
-                              {projected.countdown}
+                              {formatRemainingPercent(projected.remainingPercent)}
                             </span>
-                            {resetDisplay ? (
-                              <span className="tabular-nums text-[var(--ink-secondary)]">
-                                ({resetDisplay})
+                          </div>
+
+                          <CapacityGauge
+                            percent={projected.remainingPercent}
+                            status={projected.status}
+                            label={`${display.inlineLabel} ${fullQuota.name} capacity`}
+                            size="sm"
+                          />
+
+                          <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                            <span className="text-[var(--ink-secondary)]">
+                              <span
+                                className="font-mono font-medium text-[var(--ink-primary)]"
+                                style={{ fontFamily: "var(--font-mono)" }}
+                              >
+                                {projected.remainingValue} / {projected.maxValue}
                               </span>
-                            ) : null}
+                              <span className="text-[var(--ink-tertiary)]">
+                                {windowSummary
+                                  ? ` · ${windowSummary}`
+                                  : fullQuota.type === "weekly"
+                                    ? " · Weekly"
+                                    : ""}
+                              </span>
+                            </span>
+
+                            <span className="truncate text-[var(--ink-tertiary)]">
+                              {projected.remainingMs !== null ? (
+                                <>
+                                  <span
+                                    className="font-mono font-medium text-[var(--ink-primary)]"
+                                    style={{ fontFamily: "var(--font-mono)" }}
+                                  >
+                                    {formatHumanCountdown(projected.remainingMs)}
+                                  </span>
+                                  {resetDisplay ? ` · ${resetDisplay}` : ""}
+                                </>
+                              ) : resetDisplay ? (
+                                `Resets ${resetDisplay}`
+                              ) : fullQuota.type === "rolling" ? (
+                                "Idle window"
+                              ) : (
+                                "No reset set"
+                              )}
+                            </span>
                           </div>
                         </div>
-                      ) : null}
-
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {fullQuota.type === "rolling" ? (
-                          <button
-                            type="button"
-                            onClick={() => onStartSession?.(account, projected)}
-                            disabled={busy || !onStartSession}
-                            aria-label={`Start Session for ${fullQuota.name} on ${account.label}${
-                              projected.countdown !== null
-                                ? " (active countdown running; prompts before overwriting)"
-                                : ""
-                            }`}
-                            title={
-                              projected.countdown !== null
-                                ? "Rolling window active — click to confirm restarting countdown"
-                                : "Start a rolling session countdown from now"
-                            }
-                            className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--status-available)] hover:text-[var(--status-available)] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Play className="h-3.5 w-3.5 text-[var(--status-available)]" aria-hidden="true" />
-                            <span>Start Session</span>
-                          </button>
-                        ) : null}
 
                         <button
                           type="button"
-                          onClick={() => onHitLimit?.(account, fullQuota)}
-                          disabled={busy || !onHitLimit}
-                          aria-label={`Hit Limit for ${fullQuota.name} on ${account.label}`}
-                          title={
-                            fullQuota.type === "rolling"
-                              ? "Mark 0% remaining, start rolling cooldown, and log a manual snapshot"
-                              : "Mark 0% remaining, keep scheduled reset, and log a manual snapshot"
+                          onClick={(event) => openMenu(event, "quota", fullQuota)}
+                          disabled={busy}
+                          aria-haspopup="menu"
+                          aria-expanded={
+                            menuAnchor !== null &&
+                            menuAnchor.scope === "quota" &&
+                            menuAnchor.quota?.id === fullQuota.id
                           }
-                          className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--status-cooling-bg)] px-3 text-xs font-semibold text-[var(--status-cooling-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                          aria-label={`Actions for ${display.inlineLabel} ${fullQuota.name}`}
+                          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
                         >
-                          <AlertOctagon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>Hit Limit</span>
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
-    </article>
+
+      {/* Desktop (md+): Operational matrix rows */}
+      <div className="hidden divide-y divide-[var(--border-subtle)]/70 md:block">
+        {projectedMeters.length === 0 ? (
+          <div
+            className={`grid grid-cols-1 items-center gap-3 px-4 py-3 ${FLEET_MATRIX_GRID_CLASSES}`}
+          >
+            {renderAccountIdentity(false)}
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-tertiary)]">
+              <span>{emptyMessage}</span>
+              <button
+                type="button"
+                onClick={() => onAddQuota(account)}
+                disabled={busy}
+                aria-label={`Add or link quota meter for ${display.inlineLabel}`}
+                className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[var(--accent-text)] transition-colors hover:bg-[var(--surface-elevated)] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Set up limit</span>
+              </button>
+            </div>
+
+            <div className="hidden text-xs text-[var(--ink-tertiary)] md:block">—</div>
+            <div className="hidden text-xs text-[var(--ink-tertiary)] md:block">—</div>
+            <div className="hidden md:block" aria-hidden="true" />
+          </div>
+        ) : (
+          projectedMeters.map((projected, index) => {
+            const fullQuota = projected.meter;
+            const siblingLabels = fullQuota.account_ids
+              .filter((id) => id !== account.id)
+              .map((id) => accountLabelById.get(id))
+              .filter((name): name is string => Boolean(name));
+            const isShared = fullQuota.account_ids.length > 1;
+            const windowSummary = formatWindowSummary(fullQuota.window_minutes);
+            const resetDisplay = formatResetAtDisplay(projected.resetsAt);
+
+            return (
+              <div
+                key={fullQuota.id}
+                className={`grid grid-cols-1 items-center gap-3 px-4 py-3 ${FLEET_MATRIX_GRID_CLASSES}`}
+              >
+                {/* Col 1: Account & Quick-Switch Hint */}
+                {renderAccountIdentity(index > 0)}
+
+                {/* Col 2: Quota Meter & Shared Pool */}
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[13px] font-medium leading-snug text-[var(--ink-primary)]">
+                    {fullQuota.name}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-tertiary)]">
+                    <span className="capitalize">
+                      {fullQuota.type}
+                      {windowSummary ? ` · ${windowSummary}` : ""}
+                    </span>
+
+                    {isShared ? (
+                      <span
+                        className="inline-flex items-center gap-1 text-[var(--accent-text)]"
+                        title={`Shared with: ${siblingLabels.join(", ")}`}
+                      >
+                        <span aria-hidden="true">·</span>
+                        <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Shared ({fullQuota.account_ids.length})</span>
+                      </span>
+                    ) : null}
+
+                    {projected.autoReset ? (
+                      <span className="inline-flex items-center gap-1 text-[var(--status-available-ink)]">
+                        <span aria-hidden="true">·</span>
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        Auto-reset
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Col 3: Calibrated Capacity Gauge & Ratio */}
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1.5 text-xs tabular-nums">
+                    <span
+                      className="whitespace-nowrap font-mono font-medium text-[var(--ink-primary)]"
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {projected.remainingValue} / {projected.maxValue}
+                    </span>
+                    <span
+                      className={`whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono text-[10px] font-medium ${STATUS_BADGE_CLASSES[projected.status]}`}
+                      style={{ fontFamily: "var(--font-mono)" }}
+                    >
+                      {formatRemainingPercent(projected.remainingPercent)}
+                    </span>
+                  </div>
+
+                  <CapacityGauge
+                    percent={projected.remainingPercent}
+                    status={projected.status}
+                    label={`${display.inlineLabel} ${fullQuota.name} capacity`}
+                    size="sm"
+                  />
+                </div>
+
+                {/* Col 4: Reset Window / Countdown */}
+                <div className="flex min-w-0 items-center justify-between gap-2 md:block">
+                  {projected.remainingMs !== null ? (
+                    <div>
+                      <div
+                        className="font-mono text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]"
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        {formatHumanCountdown(projected.remainingMs)}
+                      </div>
+                      {resetDisplay ? (
+                        <div className="text-[11px] leading-tight tabular-nums text-[var(--ink-tertiary)]">
+                          {projected.status === "Cooling Down" ? "Ready" : "Resets"} {resetDisplay}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : resetDisplay ? (
+                    <div className="text-xs leading-tight tabular-nums text-[var(--ink-secondary)]">
+                      Resets {resetDisplay}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-[var(--ink-tertiary)]">
+                      {fullQuota.type === "rolling" ? "Idle window" : "No reset set"}
+                    </span>
+                  )}
+                </div>
+
+                {/* Col 5: Per-Limit Actions + Overflow Menu */}
+                <div className="flex items-center justify-end gap-1.5">
+                  {projected.status !== "Cooling Down" && onHitLimit ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onHitLimit(account, fullQuota);
+                      }}
+                      disabled={busy}
+                      title="Mark this limit as hit (0% left)"
+                      aria-label={`Hit limit for ${display.inlineLabel} ${fullQuota.name}`}
+                      className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--status-cooling-border)] hover:text-[var(--status-cooling-ink)] disabled:opacity-50"
+                    >
+                      <AlertOctagon className="h-3.5 w-3.5 shrink-0 text-[var(--status-cooling-ink)]" aria-hidden="true" />
+                      <span>Hit limit</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={(event) => openMenu(event, "quota", fullQuota)}
+                    disabled={busy}
+                    aria-haspopup="menu"
+                    aria-expanded={
+                      menuAnchor !== null &&
+                      menuAnchor.scope === "quota" &&
+                      menuAnchor.quota?.id === fullQuota.id
+                    }
+                    aria-label={`Actions for ${display.inlineLabel} ${fullQuota.name}`}
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Viewport-aware fixed overflow menu rendered in a portal so it never clips */}
+      {menuAnchor && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={
+                menuAnchor.scope === "account"
+                  ? `Account actions for ${display.inlineLabel}`
+                  : `Actions for ${menuAnchor.quota?.name ?? display.inlineLabel}`
+              }
+              style={{
+                position: "fixed",
+                ...(menuAnchor.top !== undefined ? { top: `${menuAnchor.top}px` } : {}),
+                ...(menuAnchor.bottom !== undefined ? { bottom: `${menuAnchor.bottom}px` } : {}),
+                ...(menuAnchor.left !== undefined ? { left: `${menuAnchor.left}px` } : {}),
+                ...(menuAnchor.right !== undefined ? { right: `${menuAnchor.right}px` } : {}),
+                maxHeight: `${menuAnchor.maxHeight}px`,
+                boxShadow: "var(--shadow-popover)",
+              }}
+              className="z-50 w-56 overflow-y-auto rounded-lg border border-[var(--border-strong)] bg-[var(--surface-card)] p-1.5 text-xs"
+            >
+              {menuAnchor.scope === "account" ? (
+                <>
+                  {onUpdateFromScreenshot ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuAnchor(null);
+                        onUpdateFromScreenshot(account);
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                      <span>Update via text / screenshot</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      togglePasteTarget();
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Crosshair className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                    <span>{isPasteTarget ? "Unpin Ctrl+V paste" : "Pin for Ctrl+V paste"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      onAddQuota(account);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                    <span>Add / share limit</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      onEditAccount(account);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                    <span>Edit account</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      onDeleteAccount(account);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Delete account</span>
+                  </button>
+                </>
+              ) : menuAnchor.quota ? (
+                <>
+                  {onHitLimit ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const targetQuota = menuAnchor.quota!;
+                        setMenuAnchor(null);
+                        onHitLimit(account, targetQuota);
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    >
+                      <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Hit Limit</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const targetQuota = menuAnchor.quota!;
+                      setMenuAnchor(null);
+                      onEditQuota(account, targetQuota);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-[var(--ink-secondary)]" aria-hidden="true" />
+                    <span>Edit limit</span>
+                  </button>
+
+                  {menuAnchor.quota.account_ids.length > 1 ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const quotaId = menuAnchor.quota!.id;
+                        setMenuAnchor(null);
+                        onUnlinkQuota(quotaId, account.id);
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-low-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                    >
+                      <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Unlink shared limit</span>
+                    </button>
+                  ) : null}
+
+                  <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const targetQuota = menuAnchor.quota!;
+                      setMenuAnchor(null);
+                      onDeleteQuota(targetQuota);
+                    }}
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium text-[var(--status-cooling-ink)] transition-colors hover:bg-[var(--surface-elevated)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Delete limit</span>
+                  </button>
+                </>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
   );
 }

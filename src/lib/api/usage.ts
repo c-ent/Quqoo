@@ -2,39 +2,16 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { AccountWithQuotas, QuotaRecord } from "@/data/repository";
-import { QUOTA_TYPES, parseTimestamp, type QuotaType } from "@/domain/quota";
+import { QUOTA_TYPES, type QuotaType } from "@/domain/quota";
 import type { RepositoryResolver } from "./accounts";
 import {
   databaseNotConfiguredResponse,
   formatZodIssues,
   handleApiError,
   jsonError,
+  nullableTimestampInputSchema,
   parseJsonBody,
 } from "./http";
-
-const nullableTimestampInputSchema = z
-  .union([z.string(), z.null()])
-  .optional()
-  .superRefine((value, ctx) => {
-    if (value === undefined || value === null || value === "") {
-      return;
-    }
-    if (parseTimestamp(value) === null) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Expected a valid ISO-8601 timestamp or null.",
-      });
-    }
-  })
-  .transform((value) => {
-    if (value === undefined) {
-      return undefined;
-    }
-    if (value === null || value === "") {
-      return null;
-    }
-    return parseTimestamp(value)!.toISOString();
-  });
 
 const optionalIdentifierSchema = (maxLength: number, fieldLabel: string) =>
   z

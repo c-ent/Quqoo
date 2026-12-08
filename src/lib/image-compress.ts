@@ -258,8 +258,7 @@ const BROWSER_IMAGE_ADAPTER: ImageCompressionAdapter = {
 
 /**
  * Resizes and compresses a clipboard image so the payload stays below `maxBytes`
- * (default 1.4 MB, well within Vercel's 4.5 MB serverless body cap) while keeping
- * text crisp for Gemini Vision extraction.
+ * (default 1.4 MB) while keeping text crisp for local OCR extraction.
  */
 export async function compressImageForParse(
   blob: Blob,

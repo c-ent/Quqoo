@@ -1,9 +1,12 @@
 import type { QuotaWithAccountIds, SnapshotRecord } from "@/data/repository";
-import type { ParsedQuotaResult } from "@/domain/parse";
+import { inferWindowMinutesForMeter, type ParsedQuotaResult } from "@/domain/parse";
+import type { ValidatedMeterPlanItem } from "@/domain/parse-confirm";
+import { readApiError } from "./api-error";
 import {
   filenameExtensionForMimeType,
   type UploadImageMimeType,
 } from "./image-compress";
+import { recognizeTextFromImage } from "./ocr-client";
 
 export interface ParseClientAccountContext {
   accountId?: string | null;
@@ -11,11 +14,20 @@ export interface ParseClientAccountContext {
   providerHint?: string | null;
 }
 
+export interface SubmitTextForParseInput {
+  text: string;
+  capturedAt: string;
+  accountContext?: ParseClientAccountContext;
+  fetchFn?: typeof fetch;
+}
+
 export interface SubmitScreenshotForParseInput {
   image: Blob;
   mimeType: UploadImageMimeType;
   capturedAt: string;
   accountContext?: ParseClientAccountContext;
+  onOcrFallback?: () => void;
+  ocrBackupFn?: (image: Blob) => Promise<string>;
   fetchFn?: typeof fetch;
 }
 
@@ -23,6 +35,8 @@ export type ParseClientResult =
   | {
       ok: true;
       parsed: ParsedQuotaResult;
+      extractedText?: string;
+      usedOcrFallback?: boolean;
     }
   | {
       ok: false;
@@ -65,17 +79,10 @@ export function buildParseFormData(input: {
   return formData;
 }
 
-export async function submitScreenshotForParse(
-  input: SubmitScreenshotForParseInput,
-): Promise<ParseClientResult> {
-  const fetchImpl = input.fetchFn ?? fetch;
-  const formData = buildParseFormData(input);
-
-  const response = await fetchImpl("/api/parse", {
-    method: "POST",
-    body: formData,
-  });
-
+async function parseErrorResponse(
+  response: Response,
+  fallbackMessage: string,
+): Promise<Extract<ParseClientResult, { ok: false }>> {
   let payload: unknown = null;
   try {
     payload = await response.json();
@@ -83,32 +90,152 @@ export async function submitScreenshotForParse(
     payload = null;
   }
 
-  if (!response.ok) {
-    const errorObj =
-      typeof payload === "object" && payload !== null
-        ? (payload as {
-            error?: unknown;
-            code?: unknown;
-            fallbackToManual?: unknown;
-          })
-        : {};
+  const errorObj =
+    typeof payload === "object" && payload !== null
+      ? (payload as {
+          error?: unknown;
+          code?: unknown;
+          fallbackToManual?: unknown;
+        })
+      : {};
 
-    return {
+  return {
+    ok: false,
+    status: response.status,
+    code: typeof errorObj.code === "string" ? errorObj.code : undefined,
+    error:
+      typeof errorObj.error === "string" && errorObj.error.trim().length > 0
+        ? errorObj.error
+        : fallbackMessage,
+    fallbackToManual: errorObj.fallbackToManual === true,
+  };
+}
+
+export async function submitTextForParse(
+  input: SubmitTextForParseInput,
+): Promise<ParseClientResult> {
+  const fetchImpl = input.fetchFn ?? fetch;
+
+  const response = await fetchImpl("/api/parse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: input.text,
+      capturedAt: input.capturedAt,
+      accountId: input.accountContext?.accountId?.trim() || undefined,
+      accountLabel: input.accountContext?.accountLabel?.trim() || undefined,
+      providerHint: input.accountContext?.providerHint?.trim() || undefined,
+    }),
+  });
+
+  if (!response.ok) {
+    return parseErrorResponse(response, `Text extraction failed with status ${response.status}.`);
+  }
+
+  const payload = (await response.json()) as ParsedQuotaResult;
+  return {
+    ok: true,
+    parsed: payload,
+    extractedText: input.text,
+  };
+}
+
+function isGeminiUnavailableForBackup(result: Extract<ParseClientResult, { ok: false }>): boolean {
+  if (result.code?.startsWith("GEMINI_")) {
+    return true;
+  }
+  return result.status === 429 || result.status >= 500;
+}
+
+function appendOcrFallbackNote(
+  parsed: ParsedQuotaResult,
+  reasonNote: string,
+): ParsedQuotaResult {
+  const existing = parsed.notes?.trim();
+  const note = existing ? `${existing} (${reasonNote})` : reasonNote;
+  return {
+    ...parsed,
+    notes: note,
+  };
+}
+
+export async function submitScreenshotForParse(
+  input: SubmitScreenshotForParseInput,
+): Promise<ParseClientResult> {
+  const fetchImpl = input.fetchFn ?? fetch;
+  const formData = buildParseFormData(input);
+
+  let primaryError: Extract<ParseClientResult, { ok: false }> | null = null;
+
+  try {
+    const response = await fetchImpl("/api/parse", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (response.ok) {
+      const payload = (await response.json()) as ParsedQuotaResult;
+      return {
+        ok: true,
+        parsed: payload,
+      };
+    }
+
+    primaryError = await parseErrorResponse(
+      response,
+      `Screenshot parse failed with status ${response.status}.`,
+    );
+  } catch (error) {
+    primaryError = {
       ok: false,
-      status: response.status,
-      code: typeof errorObj.code === "string" ? errorObj.code : undefined,
+      status: 503,
+      code: "GEMINI_UNAVAILABLE",
       error:
-        typeof errorObj.error === "string" && errorObj.error.trim().length > 0
-          ? errorObj.error
-          : `Screenshot parse failed with status ${response.status}.`,
-      fallbackToManual: errorObj.fallbackToManual === true,
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message
+          : "Unable to reach screenshot parser.",
+      fallbackToManual: true,
     };
   }
 
-  return {
-    ok: true,
-    parsed: payload as ParsedQuotaResult,
-  };
+  const canRunBrowserOcr =
+    Boolean(input.ocrBackupFn) || typeof window !== "undefined";
+
+  if (!canRunBrowserOcr || !isGeminiUnavailableForBackup(primaryError)) {
+    return primaryError;
+  }
+
+  try {
+    input.onOcrFallback?.();
+    const ocrImpl = input.ocrBackupFn ?? recognizeTextFromImage;
+    const ocrText = (await ocrImpl(input.image)).trim();
+    if (!ocrText) {
+      return primaryError;
+    }
+
+    const textResult = await submitTextForParse({
+      text: ocrText,
+      capturedAt: input.capturedAt,
+      accountContext: input.accountContext,
+      fetchFn: fetchImpl,
+    });
+
+    if (!textResult.ok) {
+      return primaryError;
+    }
+
+    return {
+      ok: true,
+      parsed: appendOcrFallbackNote(
+        textResult.parsed,
+        "Parsed with local OCR backup (Gemini unavailable)",
+      ),
+      extractedText: ocrText,
+      usedOcrFallback: true,
+    };
+  } catch {
+    return primaryError;
+  }
 }
 
 export interface ConfirmParsedQuotaInput {
@@ -152,42 +279,15 @@ export async function confirmParsedQuotaClient(
     },
   );
 
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
   if (!response.ok) {
-    const errorObj =
-      typeof payload === "object" && payload !== null
-        ? (payload as {
-            error?: unknown;
-            issues?: Array<{ message?: unknown }>;
-          })
-        : {};
-    const issueMessages = Array.isArray(errorObj.issues)
-      ? errorObj.issues
-          .map((issue) => (typeof issue?.message === "string" ? issue.message : ""))
-          .filter((msg) => msg.length > 0)
-      : [];
-
-    const errorMessage =
-      issueMessages.length > 0
-        ? issueMessages.join(" ")
-        : typeof errorObj.error === "string" && errorObj.error.trim().length > 0
-          ? errorObj.error
-          : `Failed to save quota update (status ${response.status}).`;
-
     return {
       ok: false,
       status: response.status,
-      error: errorMessage,
+      error: await readApiError(response, `Failed to save quota update (status ${response.status}).`),
     };
   }
 
-  const okPayload = payload as {
+  const okPayload = (await response.json()) as {
     quota: QuotaWithAccountIds;
     snapshot: SnapshotRecord;
   };
@@ -195,5 +295,112 @@ export async function confirmParsedQuotaClient(
     ok: true,
     quota: okPayload.quota,
     snapshot: okPayload.snapshot,
+  };
+}
+
+export interface SubmitParsedMeterBatchInput {
+  accountId: string;
+  items: readonly ValidatedMeterPlanItem[];
+  rawParsedJson: Record<string, unknown> | null;
+  fetchFn?: typeof fetch;
+}
+
+export type SubmitParsedMeterBatchResult =
+  | {
+      ok: true;
+      createdCount: number;
+      updatedCount: number;
+    }
+  | {
+      ok: false;
+      error: string;
+      partialSuccess: boolean;
+    };
+
+/**
+ * Persists a confirmed single- or multi-meter screenshot/paste update, auto-creating
+ * missing meters via `POST /api/quotas` before recording their `"screenshot"` snapshot.
+ */
+export async function submitParsedMeterBatchClient(
+  input: SubmitParsedMeterBatchInput,
+): Promise<SubmitParsedMeterBatchResult> {
+  const fetchImpl = input.fetchFn ?? fetch;
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  for (const item of input.items) {
+    let targetQuotaId: string;
+
+    if (item.mode === "create") {
+      const createResponse = await fetchImpl("/api/quotas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: item.name,
+          type: item.meterType,
+          window_minutes: inferWindowMinutesForMeter(item.name, item.meterType),
+          remaining_value: item.remainingValue,
+          max_value: item.maxValue,
+          resets_at: item.resetsAtIso,
+          account_ids: [input.accountId],
+        }),
+      });
+
+      if (!createResponse.ok) {
+        return {
+          ok: false,
+          partialSuccess: createdCount + updatedCount > 0,
+          error: await readApiError(
+            createResponse,
+            `Failed to create meter "${item.name}" (status ${createResponse.status}).`,
+          ),
+        };
+      }
+
+      const createPayload = (await createResponse.json().catch(() => null)) as {
+        quota?: QuotaWithAccountIds;
+      } | null;
+      const createdQuota = createPayload?.quota;
+      if (!createdQuota?.id) {
+        return {
+          ok: false,
+          partialSuccess: createdCount + updatedCount > 0,
+          error: `Created meter "${item.name}" did not return an ID.`,
+        };
+      }
+
+      targetQuotaId = createdQuota.id;
+      createdCount += 1;
+    } else {
+      targetQuotaId = item.quotaId;
+    }
+
+    const confirmResult = await confirmParsedQuotaClient({
+      quotaId: targetQuotaId,
+      accountId: input.accountId,
+      remainingValue: item.remainingValue,
+      maxValue: item.maxValue,
+      resetsAt: item.resetsAtIso,
+      rawParsedJson: input.rawParsedJson,
+      fetchFn: fetchImpl,
+    });
+
+    if (!confirmResult.ok) {
+      return {
+        ok: false,
+        partialSuccess: createdCount + updatedCount > 0,
+        error: confirmResult.error,
+      };
+    }
+
+    if (item.mode === "update") {
+      updatedCount += 1;
+    }
+  }
+
+  return {
+    ok: true,
+    createdCount,
+    updatedCount,
   };
 }
