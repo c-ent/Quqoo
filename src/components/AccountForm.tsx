@@ -5,8 +5,9 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
 import type { AccountRecord, QuotaWithAccountIds } from "@/data/repository";
 import {
   PROVIDER_PRESETS,
-  getDefaultStarterQuotaForProvider,
+  getDefaultStarterQuotasForProvider,
   isPresetProvider,
+  shouldAutoSelectStarterQuotas,
 } from "@/domain/providers";
 import type { QuotaType } from "@/domain/quota";
 import { MODAL_BODY_CLASSES, MODAL_FOOTER_CLASSES } from "./ModalFrame";
@@ -26,7 +27,7 @@ export interface AccountFormSubmitValues {
   profile_hint: string | null;
   notes: string | null;
   link_quota_ids?: string[];
-  initial_quota?: InitialStarterQuota | null;
+  initial_quotas?: InitialStarterQuota[];
 }
 
 export interface AccountFormProps {
@@ -67,15 +68,31 @@ export function AccountForm({
   const [notes, setNotes] = useState<string>(initialAccount?.notes ?? "");
   const [selectedPoolIds, setSelectedPoolIds] = useState<string[]>([]);
   const [showExistingPools, setShowExistingPools] = useState<boolean>(false);
-  const [starterChoice, setStarterChoice] = useState<StarterTrackerChoice>("none");
+  const [starterChoice, setStarterChoice] = useState<StarterTrackerChoice>(() =>
+    shouldAutoSelectStarterQuotas(initialProvider) ? "auto" : "none",
+  );
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const isCustomProvider = selectedPreset === CUSTOM_PROVIDER_KEY;
   const resolvedProvider = isCustomProvider ? customProvider.trim() : selectedPreset;
-  const recommendedStarter = getDefaultStarterQuotaForProvider(
+  const recommendedStarters = getDefaultStarterQuotasForProvider(
     resolvedProvider || PROVIDER_PRESETS[0],
   );
+  const hasMultiStarterPreset = recommendedStarters.length > 1;
+
+  const syncStarterChoiceForProvider = (providerName: string) => {
+    setStarterChoice(shouldAutoSelectStarterQuotas(providerName) ? "auto" : "none");
+  };
+
+  const handleSelectPreset = (preset: string) => {
+    setSelectedPreset(preset);
+    if (preset === CUSTOM_PROVIDER_KEY) {
+      syncStarterChoiceForProvider(customProvider.trim());
+    } else {
+      syncStarterChoiceForProvider(preset);
+    }
+  };
 
   const togglePoolId = (quotaId: string) => {
     setSelectedPoolIds((prev) =>
@@ -83,29 +100,33 @@ export function AccountForm({
     );
   };
 
-  const resolveInitialQuota = (): InitialStarterQuota | null => {
+  const resolveInitialQuotas = (): InitialStarterQuota[] => {
     if (mode !== "create" || selectedPoolIds.length > 0 || starterChoice === "none") {
-      return null;
+      return [];
     }
     if (starterChoice === "weekly") {
-      return {
-        name: "Weekly Limit",
-        type: "weekly",
-        window_minutes: null,
-        remaining_value: 100,
-        max_value: 100,
-      };
+      return [
+        {
+          name: "Weekly Limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
     }
     if (starterChoice === "credits") {
-      return {
-        name: "AI Credits",
-        type: "credits",
-        window_minutes: null,
-        remaining_value: 100,
-        max_value: 100,
-      };
+      return [
+        {
+          name: "AI Credits",
+          type: "credits",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
     }
-    return recommendedStarter;
+    return recommendedStarters;
   };
 
   const handleNextStep = () => {
@@ -164,7 +185,7 @@ export function AccountForm({
 
     const trimmedHint = profileHint.trim();
     const trimmedNotes = notes.trim();
-    const initialQuota = resolveInitialQuota();
+    const initialQuotas = resolveInitialQuotas();
 
     await onSubmit({
       provider: resolvedProvider,
@@ -174,7 +195,7 @@ export function AccountForm({
       ...(mode === "create" && selectedPoolIds.length > 0
         ? { link_quota_ids: selectedPoolIds }
         : {}),
-      ...(mode === "create" ? { initial_quota: initialQuota } : {}),
+      ...(mode === "create" ? { initial_quotas: initialQuotas } : {}),
     });
   };
 
@@ -256,7 +277,7 @@ export function AccountForm({
               disabled={busy}
               aria-pressed={isCustomProvider}
               onClick={() =>
-                setSelectedPreset(isCustomProvider ? PROVIDER_PRESETS[0] : CUSTOM_PROVIDER_KEY)
+                handleSelectPreset(isCustomProvider ? PROVIDER_PRESETS[0] : CUSTOM_PROVIDER_KEY)
               }
               className={`inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium transition-colors ${
                 isCustomProvider
@@ -277,7 +298,11 @@ export function AccountForm({
                 id="custom-provider-input"
                 type="text"
                 value={customProvider}
-                onChange={(event) => setCustomProvider(event.target.value)}
+                onChange={(event) => {
+                  const nextValue = event.target.value;
+                  setCustomProvider(nextValue);
+                  syncStarterChoiceForProvider(nextValue.trim());
+                }}
                 placeholder="e.g. Perplexity, Windsurf, Poe"
                 disabled={busy}
                 maxLength={100}
@@ -295,7 +320,7 @@ export function AccountForm({
                     type="button"
                     disabled={busy}
                     aria-pressed={active}
-                    onClick={() => setSelectedPreset(preset)}
+                    onClick={() => handleSelectPreset(preset)}
                     className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                       active
                         ? "border-(--ink-primary) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
@@ -385,34 +410,42 @@ export function AccountForm({
             <span className="block text-xs font-medium text-(--ink-secondary)">
               Starting limit
             </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    id: "auto" as const,
-                    title: recommendedStarter.name,
-                    subtitle:
-                      recommendedStarter.type === "rolling" && recommendedStarter.window_minutes
-                        ? `${Math.round(recommendedStarter.window_minutes / 60)}h session · ${recommendedStarter.max_value}/${recommendedStarter.max_value}`
-                        : `${recommendedStarter.type} · ${recommendedStarter.max_value}/${recommendedStarter.max_value}`,
-                  },
-                  {
-                    id: "weekly" as const,
-                    title: "Weekly reset",
-                    subtitle: "Scheduled · 100%",
-                  },
-                  {
-                    id: "credits" as const,
-                    title: "Credit balance",
-                    subtitle: "Fixed pool · 100 credits",
-                  },
-                  {
-                    id: "none" as const,
-                    title: "Skip for now",
-                    subtitle: "Add via paste later",
-                  },
-                ]
-              ).map((option) => {
+            {(() => {
+              const secondaryOptions = [
+                {
+                  id: "weekly" as const,
+                  title: "Weekly reset",
+                  subtitle: "Scheduled · 100%",
+                },
+                {
+                  id: "credits" as const,
+                  title: "Credit balance",
+                  subtitle: "Fixed pool · 100 credits",
+                },
+                {
+                  id: "none" as const,
+                  title: "Skip for now",
+                  subtitle: "Add via paste later",
+                },
+              ];
+              const singleAutoOption = {
+                id: "auto" as const,
+                title: recommendedStarters[0].name,
+                subtitle:
+                  recommendedStarters[0].type === "rolling" &&
+                  recommendedStarters[0].window_minutes
+                    ? `${Math.round(recommendedStarters[0].window_minutes / 60)}h session · ${recommendedStarters[0].max_value}/${recommendedStarters[0].max_value}`
+                    : `${recommendedStarters[0].type} · ${recommendedStarters[0].max_value}/${recommendedStarters[0].max_value}`,
+              };
+              const optionCards = hasMultiStarterPreset
+                ? secondaryOptions
+                : [singleAutoOption, ...secondaryOptions];
+
+              const renderStarterCard = (option: {
+                id: StarterTrackerChoice;
+                title: string;
+                subtitle: string;
+              }) => {
                 const active = starterChoice === option.id;
                 return (
                   <button
@@ -443,8 +476,56 @@ export function AccountForm({
                     ) : null}
                   </button>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div className="space-y-2">
+                  {hasMultiStarterPreset ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={starterChoice === "auto"}
+                      onClick={() => setStarterChoice("auto")}
+                      className={`flex min-h-11 w-full items-start justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+                        starterChoice === "auto"
+                          ? "border-(--ink-primary) bg-(--surface-elevated) text-(--ink-primary)"
+                          : "border-(--border-subtle) bg-(--surface-inset) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <span className="min-w-0 space-y-1">
+                        <span className="block text-xs font-medium text-(--ink-primary)">
+                          {resolvedProvider || PROVIDER_PRESETS[0]} starter limits (
+                          {recommendedStarters.length})
+                        </span>
+                        <span className="flex flex-wrap gap-1.5">
+                          {recommendedStarters.map((starter) => (
+                            <span
+                              key={starter.name}
+                              className="inline-flex items-center rounded-md border border-(--border-subtle) bg-(--surface-card) px-2 py-0.5 text-[11px] text-(--ink-secondary)"
+                            >
+                              {starter.name}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                      {starterChoice === "auto" ? (
+                        <Check
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--accent-text)"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </button>
+                  ) : null}
+                  <div
+                    className={`grid grid-cols-1 gap-2 ${
+                      hasMultiStarterPreset ? "sm:grid-cols-3" : "sm:grid-cols-2"
+                    }`}
+                  >
+                    {optionCards.map(renderStarterCard)}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         ) : null}
 

@@ -305,6 +305,12 @@ const WINDOW_GROUP_TOKENS = new Set([
   "credits",
 ]);
 
+const TOKEN_ALIASES: Record<string, string> = {
+  week: "weekly",
+  month: "monthly",
+  day: "daily",
+};
+
 function tokenizeMeterName(value: string | null | undefined): string[] {
   if (!value) {
     return [];
@@ -312,7 +318,10 @@ function tokenizeMeterName(value: string | null | undefined): string[] {
   return value
     .toLowerCase()
     .split(/[^a-z0-9]+/i)
-    .map((token) => token.trim())
+    .map((token) => {
+      const trimmed = token.trim();
+      return TOKEN_ALIASES[trimmed] ?? trimmed;
+    })
     .filter((token) => token.length > 0 && !METER_NAME_STOPWORDS.has(token));
 }
 

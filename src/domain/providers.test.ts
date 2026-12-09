@@ -3,10 +3,12 @@ import {
   PROVIDER_PRESETS,
   getDefaultMeterPreset,
   getDefaultStarterQuotaForProvider,
+  getDefaultStarterQuotasForProvider,
   groupAccountsByProvider,
   isPresetProvider,
   resolveProviderIconKey,
   scopeAccountsAndQuotasByProvider,
+  shouldAutoSelectStarterQuotas,
 } from "./providers";
 
 describe("provider presets and grouping", () => {
@@ -88,10 +90,63 @@ describe("provider presets and grouping", () => {
   });
 
   it("provides sensible starter quota defaults for built-in and custom providers", () => {
+    expect(shouldAutoSelectStarterQuotas("Antigravity")).toBe(true);
+    expect(shouldAutoSelectStarterQuotas("Claude")).toBe(true);
+    expect(shouldAutoSelectStarterQuotas("ChatGPT")).toBe(false);
+    expect(shouldAutoSelectStarterQuotas("Perplexity")).toBe(false);
+
+    expect(getDefaultStarterQuotasForProvider("Antigravity")).toEqual([
+      {
+        name: "Gemini Models · Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "Gemini Models · 5h limit",
+        type: "rolling",
+        window_minutes: 300,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "Claude and GPT models · Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "Claude and GPT models · 5h limit",
+        type: "rolling",
+        window_minutes: 300,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+
+    expect(getDefaultStarterQuotasForProvider("Claude")).toEqual([
+      {
+        name: "Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "5h Session",
+        type: "rolling",
+        window_minutes: 300,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+
     expect(getDefaultStarterQuotaForProvider("Claude")).toEqual({
-      name: "5h Session",
-      type: "rolling",
-      window_minutes: 300,
+      name: "Weekly limit",
+      type: "weekly",
+      window_minutes: null,
       remaining_value: 100,
       max_value: 100,
     });
