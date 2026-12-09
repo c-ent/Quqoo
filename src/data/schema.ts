@@ -113,11 +113,35 @@ export function isSchemaInitSkipped(): boolean {
   return value === "1" || value === "true" || value === "yes";
 }
 
+function isMultipleCommandsError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const code = "code" in error ? error.code : undefined;
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return code === "42601" && message.toLowerCase().includes("multiple commands");
+}
+
 /**
- * Executes all idempotent DDL statements in a single round-trip against the provided executor.
+ * Executes all idempotent DDL statements in a single round-trip when supported by the executor,
+ * falling back to sequential statement execution when prepared-statement parsing rejects multi-command SQL.
  */
 export async function ensureSchema(db: QueryExecutor): Promise<void> {
-  await db.query(SCHEMA_SQL);
+  if (typeof db.queryBatch === "function") {
+    await db.queryBatch(SCHEMA_STATEMENTS);
+    return;
+  }
+
+  try {
+    await db.query(SCHEMA_SQL);
+  } catch (error) {
+    if (!isMultipleCommandsError(error)) {
+      throw error;
+    }
+    for (const statement of SCHEMA_STATEMENTS) {
+      await db.query(statement);
+    }
+  }
 }
 
 /**

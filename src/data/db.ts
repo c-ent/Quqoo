@@ -1,6 +1,6 @@
 // Server-only PostgreSQL pool and transaction helpers; never import from client bundles.
 
-import { Pool as NeonPool, neonConfig } from "@neondatabase/serverless";
+import { Pool as NeonPool, neon, neonConfig } from "@neondatabase/serverless";
 import { Pool as PgPool, type PoolConfig } from "pg";
 
 export interface QueryResultLike<T = Record<string, unknown>> {
@@ -13,6 +13,7 @@ export interface QueryExecutor {
     text: string,
     params?: readonly unknown[],
   ): Promise<QueryResultLike<T>>;
+  queryBatch?(statements: readonly string[]): Promise<void>;
 }
 
 export interface PoolClientLike extends QueryExecutor {
@@ -60,12 +61,20 @@ function createPool(): ManagedDbPool {
     // Route single-shot pool.query() calls over HTTPS fetch to avoid cold-start TCP/TLS handshakes,
     // while pool.connect() still uses WebSockets for multi-statement transactions.
     neonConfig.poolQueryViaFetch = true;
-    return new NeonPool({
+    const pool = new NeonPool({
       connectionString,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
     }) as unknown as ManagedDbPool;
+    const sql = neon(connectionString);
+    pool.queryBatch = async (statements: readonly string[]) => {
+      if (statements.length === 0) {
+        return;
+      }
+      await sql.transaction((txn) => statements.map((statement) => txn.query(statement)));
+    };
+    return pool;
   }
 
   const config: PoolConfig = {
