@@ -412,4 +412,66 @@ describe("parse-confirm domain helpers", () => {
     expect(inferWindowMinutesForMeter("Gemini Models - 5h limit", "rolling")).toBe(300);
     expect(inferWindowMinutesForMeter("Gemini Models - Weekly limit", "weekly")).toBeNull();
   });
+
+  it("matches Claude 'This week' and 'Current session' against starter 'Weekly limit' and '5h Session' meters", () => {
+    const claudeAccount: ConfirmAccountCandidate = {
+      id: "acc-claude",
+      provider: "Claude",
+      label: "Main",
+      quotas: [
+        {
+          id: "q-weekly",
+          name: "Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+          resets_at: null,
+        },
+        {
+          id: "q-5h",
+          name: "5h Session",
+          type: "rolling",
+          window_minutes: 300,
+          remaining_value: 100,
+          max_value: 100,
+          resets_at: null,
+        },
+      ],
+    };
+
+    const parsed = makeParsed({
+      provider: "Claude",
+      meters: [
+        {
+          name: "Current session",
+          meter_type: "rolling",
+          remaining_value: 82,
+          max_value: 100,
+          quota_percent_remaining: 82,
+          resets_at: "2026-12-07T19:00:00.000Z",
+          relative_reset_text: null,
+        },
+        {
+          name: "This week",
+          meter_type: "weekly",
+          remaining_value: 64,
+          max_value: 100,
+          quota_percent_remaining: 64,
+          resets_at: "2026-12-13T00:00:00.000Z",
+          relative_reset_text: null,
+        },
+      ],
+    });
+
+    const plans = buildInitialMeterPlans({
+      account: claudeAccount,
+      parsed,
+      now: new Date("2026-12-07T17:11:54.000Z"),
+    });
+
+    expect(plans).toHaveLength(2);
+    expect(plans[0]?.targetQuotaId).toBe("q-5h");
+    expect(plans[1]?.targetQuotaId).toBe("q-weekly");
+  });
 });

@@ -924,7 +924,7 @@ export function AccountsWorkspace({
     setBannerError(null);
     try {
       const isEdit = accountModalState.mode === "edit" && accountModalState.account;
-      const { initial_quota, ...accountPayload } = values;
+      const { initial_quotas, ...accountPayload } = values;
 
       if (isGuestMode) {
         const nowIso = new Date().toISOString();
@@ -962,22 +962,20 @@ export function AccountsWorkspace({
               : q,
           );
 
-          if (initial_quota && linkedIds.size === 0) {
-            nextQuotas = [
-              {
-                id: createGuestId("guest-quota"),
-                name: initial_quota.name,
-                type: initial_quota.type,
-                window_minutes: initial_quota.window_minutes ?? null,
-                remaining_value: initial_quota.remaining_value,
-                max_value: initial_quota.max_value,
-                resets_at: null,
-                notified_at: null,
-                updated_at: nowIso,
-                account_ids: [newAccountId],
-              },
-              ...nextQuotas,
-            ];
+          if (initial_quotas && initial_quotas.length > 0 && linkedIds.size === 0) {
+            const createdStarterQuotas: QuotaWithAccountIds[] = initial_quotas.map((starter) => ({
+              id: createGuestId("guest-quota"),
+              name: starter.name,
+              type: starter.type,
+              window_minutes: starter.window_minutes ?? null,
+              remaining_value: starter.remaining_value,
+              max_value: starter.max_value,
+              resets_at: null,
+              notified_at: null,
+              updated_at: nowIso,
+              account_ids: [newAccountId],
+            }));
+            nextQuotas = [...createdStarterQuotas, ...nextQuotas];
           }
 
           return {
@@ -1007,25 +1005,38 @@ export function AccountsWorkspace({
         return;
       }
 
-      if (!isEdit && initial_quota && (!values.link_quota_ids || values.link_quota_ids.length === 0)) {
+      if (
+        !isEdit &&
+        initial_quotas &&
+        initial_quotas.length > 0 &&
+        (!values.link_quota_ids || values.link_quota_ids.length === 0)
+      ) {
         const createdPayload = (await response.json()) as { account?: { id: string } };
         const createdAccountId = createdPayload.account?.id;
         if (createdAccountId) {
-          const quotaResponse = await fetch("/api/quotas", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...initial_quota,
-              resets_at: null,
-              account_ids: [createdAccountId],
+          const quotaErrors = await Promise.all(
+            initial_quotas.map(async (starter) => {
+              const quotaResponse = await fetch("/api/quotas", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...starter,
+                  resets_at: null,
+                  account_ids: [createdAccountId],
+                }),
+              });
+              if (!quotaResponse.ok) {
+                return readApiError(
+                  quotaResponse,
+                  "Account created, but some default limit trackers could not be attached.",
+                );
+              }
+              return null;
             }),
-          });
-          if (!quotaResponse.ok) {
-            const quotaMessage = await readApiError(
-              quotaResponse,
-              "Account created, but default limit tracker could not be attached.",
-            );
-            setBannerError(quotaMessage);
+          );
+          const firstQuotaError = quotaErrors.find((err): err is string => Boolean(err));
+          if (firstQuotaError) {
+            setBannerError(firstQuotaError);
           }
         }
       }

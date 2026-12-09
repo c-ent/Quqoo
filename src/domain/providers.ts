@@ -188,47 +188,117 @@ export function getDefaultMeterPreset(type: QuotaType): DefaultMeterPreset {
 }
 
 /**
- * Returns a sensible default starter quota tracker for a newly created account
- * so accounts work immediately without requiring a separate meter-setup step.
+ * Returns whether a provider should pre-select its default starter limits automatically
+ * during account creation.
  */
-export function getDefaultStarterQuotaForProvider(provider: string): StarterQuotaPreset {
+export function shouldAutoSelectStarterQuotas(provider: string): boolean {
+  const iconKey = resolveProviderIconKey(provider);
+  return iconKey === "antigravity" || iconKey === "claude";
+}
+
+/**
+ * Returns the full list of default starter quota trackers for a newly created account
+ * so multi-meter providers like Antigravity and Claude start with all standard limits.
+ */
+export function getDefaultStarterQuotasForProvider(provider: string): StarterQuotaPreset[] {
   const iconKey = resolveProviderIconKey(provider);
 
   switch (iconKey) {
-    case "chatgpt":
-      return {
-        name: "Session Limit",
-        type: "rolling",
-        window_minutes: 180,
-        remaining_value: 100,
-        max_value: 100,
-      };
-    case "github-copilot":
-      return {
-        name: "Monthly Requests",
-        type: "weekly",
-        window_minutes: null,
-        remaining_value: 100,
-        max_value: 100,
-      };
-    case "cursor":
-      return {
-        name: "Fast Requests",
-        type: "credits",
-        window_minutes: null,
-        remaining_value: 500,
-        max_value: 500,
-      };
-    case "claude":
     case "antigravity":
+      return [
+        {
+          name: "Gemini Models · Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "Gemini Models · 5h limit",
+          type: "rolling",
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "Claude and GPT models · Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "Claude and GPT models · 5h limit",
+          type: "rolling",
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "claude":
+      return [
+        {
+          name: "Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "5h Session",
+          type: "rolling",
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "chatgpt":
+      return [
+        {
+          name: "Session Limit",
+          type: "rolling",
+          window_minutes: 180,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "github-copilot":
+      return [
+        {
+          name: "Monthly Requests",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "cursor":
+      return [
+        {
+          name: "Fast Requests",
+          type: "credits",
+          window_minutes: null,
+          remaining_value: 500,
+          max_value: 500,
+        },
+      ];
     case "gemini":
     default:
-      return {
-        name: "5h Session",
-        type: "rolling",
-        window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
-        remaining_value: 100,
-        max_value: 100,
-      };
+      return [
+        {
+          name: "5h Session",
+          type: "rolling",
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
   }
+}
+
+/**
+ * Returns the primary default starter quota tracker for a newly created account.
+ */
+export function getDefaultStarterQuotaForProvider(provider: string): StarterQuotaPreset {
+  return getDefaultStarterQuotasForProvider(provider)[0];
 }
