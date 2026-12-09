@@ -20,6 +20,8 @@ describe("provider presets and grouping", () => {
       "Gemini",
       "GitHub Copilot",
       "Cursor",
+      "DeepSeek",
+      "Muse",
     ]);
   });
 
@@ -38,11 +40,15 @@ describe("provider presets and grouping", () => {
       "gemini",
       "github-copilot",
       "cursor",
+      "deepseek",
+      "muse",
     ]);
     expect(resolveProviderIconKey("  claude  ")).toBe("claude");
     expect(resolveProviderIconKey("OpenAI")).toBe("chatgpt");
     expect(resolveProviderIconKey("Anthropic")).toBe("claude");
     expect(resolveProviderIconKey("Copilot")).toBe("github-copilot");
+    expect(resolveProviderIconKey("Muse Wonder")).toBe("muse");
+    expect(resolveProviderIconKey("UseWonder")).toBe("muse");
     expect(resolveProviderIconKey("Perplexity")).toBe("custom");
     expect(resolveProviderIconKey("__custom__")).toBe("custom");
   });
@@ -90,9 +96,9 @@ describe("provider presets and grouping", () => {
   });
 
   it("provides sensible starter quota defaults for built-in and custom providers", () => {
-    expect(shouldAutoSelectStarterQuotas("Antigravity")).toBe(true);
-    expect(shouldAutoSelectStarterQuotas("Claude")).toBe(true);
-    expect(shouldAutoSelectStarterQuotas("ChatGPT")).toBe(false);
+    for (const preset of PROVIDER_PRESETS) {
+      expect(shouldAutoSelectStarterQuotas(preset)).toBe(true);
+    }
     expect(shouldAutoSelectStarterQuotas("Perplexity")).toBe(false);
 
     expect(getDefaultStarterQuotasForProvider("Antigravity")).toEqual([
@@ -143,6 +149,75 @@ describe("provider presets and grouping", () => {
       },
     ]);
 
+    expect(getDefaultStarterQuotasForProvider("ChatGPT")).toEqual([
+      {
+        name: "Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "5h limit",
+        type: "rolling",
+        window_minutes: 300,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+    expect(getDefaultStarterQuotasForProvider("Gemini")).toEqual([
+      {
+        name: "Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+      {
+        name: "5h limit",
+        type: "rolling",
+        window_minutes: 300,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+    expect(getDefaultStarterQuotasForProvider("GitHub Copilot")).toEqual([
+      {
+        name: "Monthly AI Credits",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+    expect(getDefaultStarterQuotasForProvider("Cursor")).toEqual([
+      {
+        name: "Monthly Usage Pool",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+    expect(getDefaultStarterQuotasForProvider("DeepSeek")).toEqual([
+      {
+        name: "Daily limit",
+        type: "rolling",
+        window_minutes: 1440,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+    expect(getDefaultStarterQuotasForProvider("Muse")).toEqual([
+      {
+        name: "Weekly limit",
+        type: "weekly",
+        window_minutes: null,
+        remaining_value: 100,
+        max_value: 100,
+      },
+    ]);
+
     expect(getDefaultStarterQuotaForProvider("Claude")).toEqual({
       name: "Weekly limit",
       type: "weekly",
@@ -151,21 +226,35 @@ describe("provider presets and grouping", () => {
       max_value: 100,
     });
     expect(getDefaultStarterQuotaForProvider("ChatGPT")).toEqual({
-      name: "Session Limit",
-      type: "rolling",
-      window_minutes: 180,
+      name: "Weekly limit",
+      type: "weekly",
+      window_minutes: null,
       remaining_value: 100,
       max_value: 100,
     });
     expect(getDefaultStarterQuotaForProvider("Cursor")).toEqual({
-      name: "Fast Requests",
-      type: "credits",
+      name: "Monthly Usage Pool",
+      type: "weekly",
       window_minutes: null,
-      remaining_value: 500,
-      max_value: 500,
+      remaining_value: 100,
+      max_value: 100,
     });
     expect(getDefaultStarterQuotaForProvider("GitHub Copilot")).toEqual({
-      name: "Monthly Requests",
+      name: "Monthly AI Credits",
+      type: "weekly",
+      window_minutes: null,
+      remaining_value: 100,
+      max_value: 100,
+    });
+    expect(getDefaultStarterQuotaForProvider("DeepSeek")).toEqual({
+      name: "Daily limit",
+      type: "rolling",
+      window_minutes: 1440,
+      remaining_value: 100,
+      max_value: 100,
+    });
+    expect(getDefaultStarterQuotaForProvider("Muse")).toEqual({
+      name: "Weekly limit",
       type: "weekly",
       window_minutes: null,
       remaining_value: 100,

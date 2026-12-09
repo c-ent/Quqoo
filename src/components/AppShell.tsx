@@ -69,6 +69,7 @@ export interface AppShellProps {
   title: string;
   headerMeta?: ReactNode;
   headerActions?: ReactNode;
+  mobileFullWidthHeaderActions?: boolean;
   sidebarContent?: ReactNode;
   alertsEnabled?: boolean;
   onOpenAlerts?: () => void;
@@ -111,6 +112,7 @@ export function AppShell({
   title,
   headerMeta,
   headerActions,
+  mobileFullWidthHeaderActions = false,
   sidebarContent,
   alertsEnabled,
   onOpenAlerts,
@@ -175,8 +177,7 @@ export function AppShell({
         </Link>
 
         <kbd
-          className="hidden rounded-md border border-(--border-subtle) bg-(--surface-card) px-1.5 py-0.5 text-[10px] font-medium text-(--ink-tertiary) lg:inline-flex"
-          style={{ fontFamily: "var(--font-mono)" }}
+          className="hidden rounded-md border border-(--border-subtle) bg-(--surface-card) px-1.5 py-0.5 font-mono text-[11px] font-medium text-(--ink-tertiary) lg:inline-flex"
         >
           Ctrl+V
         </kbd>
@@ -191,13 +192,13 @@ export function AppShell({
         </button>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        <nav aria-label="Workspace navigation" className="space-y-1">
+      <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
+        <nav aria-label="Workspace navigation" className="space-y-0.5">
           <Link
             href="/"
             onClick={() => setMobileNavOpen(false)}
             aria-current={activeRoute === "overview" ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) lg:min-h-9 ${
               activeRoute === "overview"
                 ? "bg-(--surface-elevated) text-(--ink-primary)"
                 : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
@@ -206,7 +207,7 @@ export function AppShell({
             <Activity
               className={`h-4 w-4 shrink-0 ${
                 activeRoute === "overview"
-                  ? "text-(--accent-text)"
+                  ? "text-(--ink-primary)"
                   : "text-(--ink-tertiary)"
               }`}
               aria-hidden="true"
@@ -218,7 +219,7 @@ export function AppShell({
             href="/history"
             onClick={() => setMobileNavOpen(false)}
             aria-current={activeRoute === "history" ? "page" : undefined}
-            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) lg:min-h-9 ${
               activeRoute === "history"
                 ? "bg-(--surface-elevated) text-(--ink-primary)"
                 : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
@@ -227,7 +228,7 @@ export function AppShell({
             <History
               className={`h-4 w-4 shrink-0 ${
                 activeRoute === "history"
-                  ? "text-(--accent-text)"
+                  ? "text-(--ink-primary)"
                   : "text-(--ink-tertiary)"
               }`}
               aria-hidden="true"
@@ -239,7 +240,7 @@ export function AppShell({
         {sidebarContent}
       </div>
 
-      <div className="shrink-0 space-y-2 border-t border-(--border-subtle) p-3">
+      <div className="shrink-0 space-y-1.5 border-t border-(--border-subtle) p-2.5">
         <button
           type="button"
           onClick={() => {
@@ -247,7 +248,7 @@ export function AppShell({
             setSettingsOpen(true);
           }}
           aria-label="Open settings"
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:bg-(--surface-elevated)/70 hover:text-(--ink-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-xs font-medium text-(--ink-secondary) transition-colors hover:bg-(--surface-elevated)/70 hover:text-(--ink-primary) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) lg:min-h-9"
         >
           <span className="inline-flex items-center gap-2.5">
             <Settings className="h-4 w-4 text-(--ink-tertiary)" aria-hidden="true" />
@@ -261,17 +262,17 @@ export function AppShell({
         </button>
 
         {isGuestMode && !currentUser ? (
-          <div className="rounded-xl border border-(--border-subtle) bg-(--surface-elevated)/60 p-3">
+          <div className="rounded-xl border border-(--border-subtle) bg-(--surface-card) p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-(--ink-primary)">
+              <span className="text-xs font-medium text-(--ink-primary)">
                 Guest mode
               </span>
-              <span className="rounded-md bg-(--surface-card) px-1.5 py-0.5 text-[10px] font-medium text-(--ink-tertiary)">
+              <span className="rounded bg-(--surface-elevated) px-1.5 py-0.5 text-[11px] font-medium text-(--ink-tertiary)">
                 Local
               </span>
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-(--ink-secondary)">
-              Sign in or create an account to save &amp; sync your setup.
+            <p className="mt-1 text-xs leading-relaxed text-(--ink-secondary)">
+              Sign in to sync accounts across devices.
             </p>
             {onOpenAuthModal ? (
               <button
@@ -280,7 +281,7 @@ export function AppShell({
                   setMobileNavOpen(false);
                   onOpenAuthModal();
                 }}
-                className="mt-2.5 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-(--accent-primary) px-3 py-1.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
+                className="dt-btn mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-(--accent-primary) px-3 py-2 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-primary-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign in to save</span>
@@ -288,7 +289,7 @@ export function AppShell({
             ) : null}
           </div>
         ) : currentUser ? (
-          <div className="flex items-center gap-2.5 rounded-xl border border-(--border-subtle) bg-(--surface-elevated)/50 px-2.5 py-2">
+          <div className="flex items-center gap-2.5 rounded-xl border border-(--border-subtle) bg-(--surface-card) px-2.5 py-2">
             <span
               aria-hidden="true"
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-(--border-subtle) bg-(--surface-card) text-xs font-semibold text-(--ink-primary)"
@@ -332,6 +333,13 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-(--surface-canvas) text-(--ink-primary)">
+      <a
+        href="#workspace-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-(--accent-primary) focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-(--accent-ink)"
+      >
+        Skip to content
+      </a>
+
       {/* Desktop persistent navigation rail */}
       <aside className="hidden w-56 shrink-0 border-r border-(--border-subtle) bg-(--surface-rail) lg:sticky lg:top-0 lg:block lg:h-screen">
         {navBody}
@@ -380,11 +388,19 @@ export function AppShell({
           </div>
 
           {headerActions ? (
-            <div className="flex flex-wrap items-center gap-2">{headerActions}</div>
+            <div
+              className={`flex flex-wrap items-center gap-2 ${
+                mobileFullWidthHeaderActions ? "w-full sm:w-auto" : ""
+              }`}
+            >
+              {headerActions}
+            </div>
           ) : null}
         </header>
 
-        <main className="mx-auto w-full max-w-360 flex-1 px-4 py-6 sm:px-6">{children}</main>
+        <main id="workspace-main" className="mx-auto w-full max-w-360 flex-1 px-4 py-6 sm:px-6">
+          {children}
+        </main>
       </div>
 
       <SettingsModal

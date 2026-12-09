@@ -226,12 +226,12 @@ export function HistoryView({
       onClick={() => void fetchSnapshots(accountIdFilter, sourceFilter)}
       disabled={!dbConfigured || loading}
       aria-label="Refresh snapshot history"
-      className="inline-flex h-11 min-h-11 items-center gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3.5 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-border) disabled:cursor-not-allowed disabled:opacity-50"
+      className="dt-btn inline-flex h-11 min-h-11 items-center gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3.5 text-xs font-medium text-(--ink-primary) hover:border-(--border-strong) disabled:cursor-not-allowed disabled:opacity-50"
     >
       {loading ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-(--accent-text)" aria-hidden="true" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-(--ink-secondary)" aria-hidden="true" />
       ) : (
-        <RefreshCw className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
+        <RefreshCw className="h-3.5 w-3.5 text-(--ink-secondary)" aria-hidden="true" />
       )}
       <span>Refresh</span>
     </button>
@@ -285,34 +285,25 @@ export function HistoryView({
         {orderedSnapshots.length > 0 ? (
           <section
             aria-label="Snapshot cadence and capture sources"
-            className="rounded-xl border border-(--border-subtle) bg-(--surface-card) px-5 py-3.5"
+            className="dt-card rounded-xl border border-(--border-subtle) bg-(--surface-card) px-5 py-3.5"
           >
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-(--ink-tertiary)">Logged</span>
-                  <span
-                    className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)"
-                    style={{ fontFamily: "var(--font-mono)" }}
-                  >
+                  <span className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)">
                     {summary.total}
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-(--ink-tertiary)">24h</span>
-                  <span
-                    className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)"
-                    style={{ fontFamily: "var(--font-mono)" }}
-                  >
+                  <span className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)">
                     {summary.last24HoursCount}
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-(--ink-tertiary)">7d</span>
-                  <span
-                    className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)"
-                    style={{ fontFamily: "var(--font-mono)" }}
-                  >
+                  <span className="font-mono text-sm font-semibold tabular-nums text-(--ink-primary)">
                     {summary.last7DaysCount}
                   </span>
                 </div>
@@ -324,7 +315,6 @@ export function HistoryView({
                         ? "text-(--status-cooling-ink)"
                         : "text-(--ink-primary)"
                     }`}
-                    style={{ fontFamily: "var(--font-mono)" }}
                   >
                     {summary.limitHits}
                   </span>
@@ -419,7 +409,7 @@ export function HistoryView({
 
         <section
           aria-label="Chronological snapshot ledger"
-          className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
+          className="dt-card overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
         >
           {/* Filter bar */}
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-(--border-subtle) px-4 py-3">
@@ -427,7 +417,7 @@ export function HistoryView({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="history-account-filter"
-                  className="text-[11px] font-medium uppercase tracking-wider text-(--ink-tertiary)"
+                  className="text-xs font-medium text-(--ink-tertiary)"
                 >
                   Account
                 </label>
@@ -457,7 +447,7 @@ export function HistoryView({
               <div className="flex flex-col gap-1">
                 <label
                   htmlFor="history-source-filter"
-                  className="text-[11px] font-medium uppercase tracking-wider text-(--ink-tertiary)"
+                  className="text-xs font-medium text-(--ink-tertiary)"
                 >
                   Source
                 </label>
@@ -509,7 +499,7 @@ export function HistoryView({
             <HistoryListSkeleton />
           ) : orderedSnapshots.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--accent-text)">
+              <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--ink-secondary)">
                 <History className="h-5 w-5" aria-hidden="true" />
               </span>
               <h2 className="mt-3.5 text-sm font-semibold text-(--ink-primary)">
@@ -548,7 +538,7 @@ export function HistoryView({
               {/* Ledger column header */}
               <div
                 aria-hidden="true"
-                className="hidden border-b border-(--border-subtle) bg-(--surface-inset)/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-(--ink-tertiary) lg:grid lg:grid-cols-[minmax(160px,0.9fr)_minmax(130px,0.75fr)_minmax(210px,1.4fr)_minmax(140px,0.9fr)_minmax(160px,1fr)] lg:items-center lg:gap-3"
+                className="hidden border-b border-(--border-subtle) bg-(--surface-inset)/65 px-4 py-2 text-xs font-medium text-(--ink-tertiary) lg:grid lg:grid-cols-[minmax(160px,0.9fr)_minmax(130px,0.75fr)_minmax(210px,1.4fr)_minmax(140px,0.9fr)_minmax(160px,1fr)] lg:items-center lg:gap-3"
               >
                 <span>Logged</span>
                 <span>Source</span>
@@ -606,10 +596,7 @@ export function HistoryView({
                         <div className="font-medium text-(--ink-primary)">
                           {loggedAge ?? loggedUtc}
                         </div>
-                        <div
-                          className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
+                        <div className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)">
                           {loggedUtc}
                         </div>
                       </div>
@@ -664,7 +651,6 @@ export function HistoryView({
                             ? "text-(--status-cooling-ink)"
                             : "text-(--ink-primary)"
                         }`}
-                        style={{ fontFamily: "var(--font-mono)" }}
                       >
                         {formatSnapshotRemainingValue(entry.remaining_value)}
                         {parsedContext?.maxValue !== null && parsedContext?.maxValue !== undefined
@@ -676,12 +662,9 @@ export function HistoryView({
                       {/* Col 5: Resets at */}
                       <div>
                         {resetsUtc ? (
-                          <span
-                            className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-(--ink-secondary)"
-                            style={{ fontFamily: "var(--font-mono)" }}
-                          >
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-(--ink-secondary)">
                             <Clock
-                              className="h-3.5 w-3.5 shrink-0 text-(--accent-text)"
+                              className="h-3.5 w-3.5 shrink-0 text-(--ink-tertiary)"
                               aria-hidden="true"
                             />
                             <span>{resetsUtc}</span>
