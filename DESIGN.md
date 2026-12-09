@@ -3,7 +3,7 @@ name: Quqoo
 description: Universal AI quota, rate-limit, and credit tracking workbench.
 colors:
   accent-primary: "#f4f4f6"
-  accent-text: "#818cf8"
+  accent-text: "#60a5fa"
   surface-rail: "#09090b"
   surface-canvas: "#0c0d10"
   surface-card: "#121317"
@@ -12,8 +12,8 @@ colors:
   border-subtle: "#22242c"
   border-strong: "#323642"
   ink-primary: "#f4f4f6"
-  ink-secondary: "#a8abb6"
-  ink-tertiary: "#8f93a1"
+  ink-secondary: "#b0b4c0"
+  ink-tertiary: "#9499a8"
   status-available: "#10b981"
   status-low: "#f59e0b"
   status-cooling: "#dc2626"
@@ -95,21 +95,22 @@ components:
 
 **Creative North Star: "Minimal Obsidian & Monochrome Studio"**
 
-Quqoo is an Operate-mode AI quota and rate-limit workbench built with modern, quiet minimalism. It pairs deep obsidian surfaces (`#0c0d10` / `#121317`) in dark mode and crisp studio white (`#ffffff` / `#f9fafb`) in light mode (`[data-theme="light"]`) with high-contrast monochrome primary CTAs (`#f4f4f6` dark / `#111216` light) and a restrained **Electric Indigo** (`#818cf8` dark / `#4f46e5` light) indicator for active `Ctrl+V` targets, shared pools, and focus rings.
+Quqoo is an Operate-mode AI quota and rate-limit workbench built with modern, quiet minimalism. It pairs deep obsidian surfaces (`#0c0d10` / `#121317`) in dark mode and crisp studio white (`#ffffff` / `#f9fafb`) in light mode (`[data-theme="light"]`) with high-contrast monochrome primary CTAs (`#f4f4f6` dark / `#111216` light) and a restrained **Cobalt Blue** (`#60a5fa` dark / `#2563eb` light) indicator for active `Ctrl+V` targets, shared pools, and focus rings.
 
 Every screen prioritizes immediate operational scanability without retro ornament or decorative chrome: the persistent left rail (`224px`) holds navigation, filters, reset alerts, and appearance controls; the primary workspace pairs the 5-column **Fleet Matrix** (`CapacityGauge` capsule bars + `tabular-nums` countdowns) with the right-hand **Reset Schedule** rail (`Reset Horizon` hairline track + chronological queue + `Ctrl+V` capture); and `/history` pairs a **Snapshot Cadence & Source Distribution** strip with a chronological ledger.
 
 **Key Characteristics:**
 - Deep obsidian dark surfaces (`#09090b` rail, `#0c0d10` canvas, `#121317` card) and clean studio light surfaces (`#f4f5f7` rail, `#f9fafb` canvas, `#ffffff` card).
-- High-contrast monochrome primary CTAs (`#f4f4f6` / `#09090b` in dark mode; `#111216` / `#ffffff` in light mode) paired with restrained **Electric Indigo** (`#818cf8` / `#4f46e5`) for active selections, pool links, and focus outlines.
+- High-contrast monochrome primary CTAs (`#f4f4f6` / `#09090b` in dark mode; `#111216` / `#ffffff` in light mode) paired with restrained **Cobalt Blue** (`#60a5fa` / `#2563eb`) for active selections, pool links, and focus outlines.
 - Continuous capsule **CapacityGauge** (`h-1.5` / `h-2` `rounded-full`) and hairline **Reset Horizon** timeline track (`Now` → `+6h` / `+12h` / `+24h` / `+7d`).
+- Subtle `1px` dark top-edge highlight on card planes (`.dt-card`), tactile fine-pointer button step/press (`.dt-btn`), and `2px` box-card hover lift (`.dt-card-interactive`).
 - Mandatory `44px` (`min-h-11`) interactive hit targets and `tabular-nums` alignment on all live countdowns and numeric balances.
 
 ## Colors
 
 ### Primary & Selection
 - **Monochrome Ink CTA** (`#f4f4f6` fill + `#09090b` ink in dark mode; `#111216` fill + `#ffffff` ink in light mode): Primary buttons (`Add account`, `Confirm`, `Create account`) and active preset/tab pills.
-- **Electric Indigo** (`#818cf8` dark / `#4f46e5` light): Inline accent icons, shared-pool links, active `Ctrl+V` target badges, and focus rings.
+- **Cobalt Blue** (`#60a5fa` dark / `#2563eb` light): Shared-pool links, active `Ctrl+V` target badges, and focus rings.
 
 ### Neutral
 - **Obsidian Rail** (`#09090b` dark / `#f4f5f7` light): Left sidebar navigation surface.
