@@ -1,6 +1,9 @@
+import { neonConfig } from "@neondatabase/serverless";
 import { describe, expect, it, vi } from "vitest";
 import { projectQuota } from "@/domain/quota";
 import {
+  closePool,
+  getPool,
   isNeonConnectionString,
   withTransaction,
   type DbPoolLike,
@@ -538,6 +541,78 @@ describe("schema initialization and transactions", () => {
     expect(SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS account_quotas");
     expect(SCHEMA_SQL).toContain("CREATE TABLE IF NOT EXISTS snapshots");
     expect(SCHEMA_SQL).toContain("notified_at TIMESTAMPTZ");
+  });
+
+  it("uses queryBatch when provided and falls back sequentially on 42601 multi-command errors", async () => {
+    const queryBatch = vi.fn().mockResolvedValue(undefined);
+    const querySpy = vi.fn();
+    await ensureSchema({ query: querySpy, queryBatch });
+    expect(queryBatch).toHaveBeenCalledTimes(1);
+    expect(queryBatch).toHaveBeenCalledWith(SCHEMA_STATEMENTS);
+    expect(querySpy).not.toHaveBeenCalled();
+
+    const executed: string[] = [];
+    const fallbackExecutor: DbPoolLike = {
+      async query(sql: string) {
+        executed.push(sql);
+        if (sql === SCHEMA_SQL) {
+          const error = Object.assign(
+            new Error("cannot insert multiple commands into a prepared statement"),
+            { code: "42601" },
+          );
+          throw error;
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    };
+
+    await ensureSchema(fallbackExecutor);
+    expect(executed[0]).toBe(SCHEMA_SQL);
+    expect(executed.slice(1)).toEqual([...SCHEMA_STATEMENTS]);
+  });
+
+  it("executes Neon schema DDL as a single HTTP transaction batch instead of multi-command query()", async () => {
+    const prevDatabaseUrl = process.env.DATABASE_URL;
+    const prevFetchFunction = neonConfig.fetchFunction;
+    const prevPoolQueryViaFetch = neonConfig.poolQueryViaFetch;
+    const fetchCalls: Array<{ url: string; body: { queries?: Array<{ query: string }> } }> = [];
+
+    await closePool();
+    process.env.DATABASE_URL =
+      "postgresql://user:pass@ep-cool-123-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+    neonConfig.fetchFunction = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const bodyText = typeof init?.body === "string" ? init.body : "";
+      const parsedBody = bodyText ? (JSON.parse(bodyText) as { queries?: Array<{ query: string }> }) : {};
+      fetchCalls.push({ url: String(input), body: parsedBody });
+      return new Response(
+        JSON.stringify({
+          results: (parsedBody.queries ?? []).map(() => ({
+            command: "CREATE",
+            rowCount: 0,
+            rows: [],
+            fields: [],
+          })),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    try {
+      const pool = getPool();
+      await ensureSchema(pool);
+
+      expect(fetchCalls).toHaveLength(1);
+      expect(fetchCalls[0]?.body.queries?.map((entry) => entry.query)).toEqual([...SCHEMA_STATEMENTS]);
+    } finally {
+      await closePool();
+      neonConfig.fetchFunction = prevFetchFunction;
+      neonConfig.poolQueryViaFetch = prevPoolQueryViaFetch;
+      if (prevDatabaseUrl === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = prevDatabaseUrl;
+      }
+    }
   });
 
   it("caches schema initialization per pool instance with ensureSchemaOnce", async () => {
