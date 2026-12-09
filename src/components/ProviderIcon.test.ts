@@ -106,4 +106,34 @@ describe("ProviderIcon", () => {
     expect(html).toContain('fill="currentColor"');
     expect(html).toContain('d="M11.503.131');
   });
+
+  it("renders the DeepSeek brand SVG icon", () => {
+    const html = renderToStaticMarkup(createElement(ProviderIcon, { provider: "DeepSeek" }));
+
+    expect(html).toContain('viewBox="0 0 512 509.64"');
+    expect(html).toContain('fill="#fff"');
+    expect(html).toContain('fill="#4D6BFE"');
+  });
+
+  it("renders the Muse brand SVG icon with unique gradient IDs per instance", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        "div",
+        null,
+        createElement(ProviderIcon, { provider: "Muse" }),
+        createElement(ProviderIcon, { provider: "Muse Wonder" }),
+      ),
+    );
+
+    expect(html).toContain('viewBox="0 0 100 100"');
+    expect(html).toContain('stop-color="#0082FB"');
+    expect(html).toContain('stop-color="#0040DC"');
+
+    const gradientMatches = Array.from(
+      html.matchAll(/linearGradient id="(muse-paint-[^"]+)"/g),
+      (match) => match[1],
+    );
+    expect(gradientMatches).toHaveLength(2);
+    expect(gradientMatches[0]).not.toBe(gradientMatches[1]);
+  });
 });

@@ -68,6 +68,8 @@ const PROVIDER_DETECTORS: Array<{ provider: string; pattern: RegExp }> = [
   { provider: "ChatGPT", pattern: /\b(?:chatgpt|openai|codex|gpt-4o?|gpt-5)\b/i },
   { provider: "Cursor", pattern: /\bcursor\b/i },
   { provider: "Gemini", pattern: /\bgemini\b/i },
+  { provider: "DeepSeek", pattern: /\bdeepseek\b/i },
+  { provider: "Muse", pattern: /\b(?:meta\s+muse|muse\s+(?:wonder|code)|muse)\b/i },
 ];
 
 const SECTION_HEADER_PATTERN =

@@ -122,7 +122,7 @@ export function ResetTimeline({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`hidden rounded-xl border transition-colors xl:block ${
+        className={`dt-card hidden rounded-xl border transition-colors xl:block ${
           dragActive
             ? "border-(--accent-border) bg-(--accent-subtle)"
             : "border-(--border-subtle) bg-(--surface-card)"
@@ -135,8 +135,7 @@ export function ResetTimeline({
 
           <kbd
             title="Press Ctrl+V anywhere to paste usage text or a screenshot"
-            className="hidden rounded border border-(--border-subtle) bg-(--surface-inset) px-1.5 py-0.5 font-mono text-[10px] font-medium text-(--ink-tertiary) sm:inline-flex"
-            style={{ fontFamily: "var(--font-mono)" }}
+            className="hidden rounded border border-(--border-subtle) bg-(--surface-inset) px-1.5 py-0.5 font-mono text-[11px] font-medium text-(--ink-tertiary) sm:inline-flex"
           >
             Ctrl+V
           </kbd>
@@ -246,7 +245,7 @@ export function ResetTimeline({
                 <button
                   type="submit"
                   disabled={busy || !hasText}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+                  className={`dt-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
                     hasText && !busy
                       ? "bg-(--accent-primary) text-(--accent-ink) hover:bg-(--accent-primary-hover)"
                       : "cursor-not-allowed text-(--ink-tertiary)"
@@ -262,15 +261,12 @@ export function ResetTimeline({
       </section>
 
       {/* Reset Schedule Timeline & Horizon Strip */}
-      <section className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)">
+      <section className="dt-card overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)">
         <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
           <h2 className="text-[13px] font-semibold tracking-tight text-(--ink-primary)">
             Upcoming Resets
           </h2>
-          <span
-            className="font-mono text-[11px] font-medium tabular-nums text-(--ink-tertiary)"
-            style={{ fontFamily: "var(--font-mono)" }}
-          >
+          <span className="font-mono text-[11px] font-medium tabular-nums text-(--ink-tertiary)">
             {upcomingResets.length} active
           </span>
         </div>
@@ -310,10 +306,7 @@ export function ResetTimeline({
               })}
             </div>
 
-            <div
-              className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-(--ink-tertiary)"
-              style={{ fontFamily: "var(--font-mono)" }}
-            >
+            <div className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-(--ink-tertiary)">
               <span>Now</span>
               <span>{horizon.midpointLabel}</span>
               <span>{horizon.horizonLabel}</span>
@@ -365,16 +358,10 @@ export function ResetTimeline({
 
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className="font-mono text-[13px] font-semibold tabular-nums text-(--ink-primary)"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
+                        <span className="font-mono text-[13px] font-semibold tabular-nums text-(--ink-primary)">
                           {formatHumanCountdown(projected.remainingMs ?? 0)}
                         </span>
-                        <span
-                          className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)"
-                          style={{ fontFamily: "var(--font-mono)" }}
-                        >
+                        <span className="font-mono text-[11px] tabular-nums text-(--ink-tertiary)">
                           {formatLocalClock(projected.resetsAt)}
                         </span>
                       </div>
@@ -410,7 +397,6 @@ export function ResetTimeline({
                         </span>
                         <span
                           className={`font-mono font-medium tabular-nums ${STATUS_TEXT_COLOR[projected.status]}`}
-                          style={{ fontFamily: "var(--font-mono)" }}
                         >
                           · {formatRemainingPercent(projected.remainingPercent)}
                         </span>
@@ -497,7 +483,7 @@ export function MobileQuickUpdateBar({
           onUploadFile(file);
         }
       }}
-      className={`rounded-xl border p-2.5 transition-colors xl:hidden ${
+      className={`dt-card rounded-xl border p-2.5 transition-colors xl:hidden ${
         dragActive
           ? "border-(--accent-border) bg-(--accent-subtle)"
           : "border-(--border-subtle) bg-(--surface-card)"
@@ -524,7 +510,7 @@ export function MobileQuickUpdateBar({
               }
             }}
             disabled={busy}
-            className="h-9 w-full appearance-none truncate rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-2.5 pr-7 text-[11px] font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) focus:border-(--accent-ring) focus:outline-none disabled:opacity-50"
+            className="min-h-11 w-full appearance-none truncate rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-3 pr-8 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) focus:border-(--accent-ring) focus:outline-none disabled:opacity-50"
           >
             <option value="">Auto-detect</option>
             {accounts.map((account) => (
@@ -589,9 +575,9 @@ export function MobileQuickUpdateBar({
             disabled={busy}
             title="Upload usage screenshot"
             aria-label="Upload usage screenshot"
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 text-xs font-medium text-(--ink-secondary) transition-colors hover:border-(--border-strong) hover:text-(--ink-primary) disabled:cursor-not-allowed disabled:opacity-50"
+            className="dt-btn inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-3 text-xs font-medium text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary) disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <ImageUp className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
+            <ImageUp className="h-3.5 w-3.5 text-(--ink-secondary)" aria-hidden="true" />
             <span>Upload screenshot</span>
           </button>
 
@@ -599,7 +585,7 @@ export function MobileQuickUpdateBar({
             type="submit"
             disabled={busy || !hasText}
             aria-label="Apply pasted usage text"
-            className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-4 text-xs font-semibold transition-colors ${
+            className={`dt-btn inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg px-4 text-xs font-semibold ${
               hasText && !busy
                 ? "bg-(--accent-primary) text-(--accent-ink) hover:bg-(--accent-primary-hover)"
                 : "cursor-not-allowed border border-(--border-subtle) bg-(--surface-inset) text-(--ink-tertiary)"

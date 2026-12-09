@@ -7,6 +7,8 @@ export const PROVIDER_PRESETS = [
   "Gemini",
   "GitHub Copilot",
   "Cursor",
+  "DeepSeek",
+  "Muse",
 ] as const;
 
 export type ProviderPreset = (typeof PROVIDER_PRESETS)[number];
@@ -18,6 +20,8 @@ export type ProviderIconKey =
   | "gemini"
   | "github-copilot"
   | "cursor"
+  | "deepseek"
+  | "muse"
   | "custom";
 
 export interface ProviderGroup<T> {
@@ -66,6 +70,12 @@ const PROVIDER_ICON_ALIASES: Record<string, ProviderIconKey> = {
   "github copilot": "github-copilot",
   copilot: "github-copilot",
   cursor: "cursor",
+  deepseek: "deepseek",
+  muse: "muse",
+  "meta muse": "muse",
+  "muse wonder": "muse",
+  wonder: "muse",
+  usewonder: "muse",
 };
 
 /**
@@ -192,13 +202,12 @@ export function getDefaultMeterPreset(type: QuotaType): DefaultMeterPreset {
  * during account creation.
  */
 export function shouldAutoSelectStarterQuotas(provider: string): boolean {
-  const iconKey = resolveProviderIconKey(provider);
-  return iconKey === "antigravity" || iconKey === "claude";
+  return resolveProviderIconKey(provider) !== "custom";
 }
 
 /**
  * Returns the full list of default starter quota trackers for a newly created account
- * so multi-meter providers like Antigravity and Claude start with all standard limits.
+ * so built-in providers start with their standard limits.
  */
 export function getDefaultStarterQuotasForProvider(provider: string): StarterQuotaPreset[] {
   const iconKey = resolveProviderIconKey(provider);
@@ -255,9 +264,16 @@ export function getDefaultStarterQuotasForProvider(provider: string): StarterQuo
     case "chatgpt":
       return [
         {
-          name: "Session Limit",
+          name: "Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "5h limit",
           type: "rolling",
-          window_minutes: 180,
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
           remaining_value: 100,
           max_value: 100,
         },
@@ -265,7 +281,7 @@ export function getDefaultStarterQuotasForProvider(provider: string): StarterQuo
     case "github-copilot":
       return [
         {
-          name: "Monthly Requests",
+          name: "Monthly AI Credits",
           type: "weekly",
           window_minutes: null,
           remaining_value: 100,
@@ -275,14 +291,50 @@ export function getDefaultStarterQuotasForProvider(provider: string): StarterQuo
     case "cursor":
       return [
         {
-          name: "Fast Requests",
-          type: "credits",
+          name: "Monthly Usage Pool",
+          type: "weekly",
           window_minutes: null,
-          remaining_value: 500,
-          max_value: 500,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "deepseek":
+      return [
+        {
+          name: "Daily limit",
+          type: "rolling",
+          window_minutes: 24 * 60,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
+    case "muse":
+      return [
+        {
+          name: "Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
         },
       ];
     case "gemini":
+      return [
+        {
+          name: "Weekly limit",
+          type: "weekly",
+          window_minutes: null,
+          remaining_value: 100,
+          max_value: 100,
+        },
+        {
+          name: "5h limit",
+          type: "rolling",
+          window_minutes: DEFAULT_ROLLING_WINDOW_MINUTES,
+          remaining_value: 100,
+          max_value: 100,
+        },
+      ];
     default:
       return [
         {

@@ -1,18 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
   Database,
+  Grid3x3,
   Layers,
-  LayoutGrid,
+  List,
   ListChecks,
   Loader2,
   Plus,
   Search,
-  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -60,6 +67,11 @@ import {
   submitTextForParse,
 } from "@/lib/parse-client";
 import { useHideEmails } from "@/lib/privacy-client";
+import {
+  setAccountLayoutPreference,
+  useAccountLayout,
+  type AccountLayoutMode,
+} from "@/lib/layout-client";
 import { AccountCard, FLEET_MATRIX_GRID_CLASSES } from "./AccountCard";
 import type { AccountFormSubmitValues } from "./AccountForm";
 import { AccountModal } from "./AccountModal";
@@ -94,6 +106,7 @@ export interface AccountsWorkspaceProps {
   initialNowIso: string;
   initialUser?: PublicUser | null;
   isGuestMode?: boolean;
+  initialLayoutMode?: AccountLayoutMode;
 }
 
 type EnrichedAccount = Omit<AccountWithQuotas, "quotas"> & {
@@ -157,6 +170,7 @@ export function AccountsWorkspace({
   initialNowIso,
   initialUser = null,
   isGuestMode = false,
+  initialLayoutMode,
 }: AccountsWorkspaceProps) {
   const router = useRouter();
 
@@ -167,6 +181,17 @@ export function AccountsWorkspace({
   const [bannerError, setBannerError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
   const [viewMode, setViewMode] = useState<"next-ready" | "by-provider">("by-provider");
+  const storedLayoutMode = useAccountLayout();
+  const [layoutOverride, setLayoutOverride] = useState<AccountLayoutMode | null>(
+    initialLayoutMode ?? null,
+  );
+  const layoutMode = layoutOverride ?? storedLayoutMode;
+  const handleSelectLayoutMode = (nextLayout: AccountLayoutMode) => {
+    if (layoutOverride !== null) {
+      setLayoutOverride(nextLayout);
+    }
+    setAccountLayoutPreference(nextLayout);
+  };
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [providerFilter, setProviderFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -1603,7 +1628,7 @@ export function AccountsWorkspace({
   const renderMatrixHeader = () => (
     <div
       aria-hidden="true"
-      className={`hidden border-b border-(--border-subtle) bg-(--surface-inset)/70 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-(--ink-tertiary) md:grid md:items-center md:gap-3 ${FLEET_MATRIX_GRID_CLASSES}`}
+      className={`hidden border-b border-(--border-subtle) bg-(--surface-inset)/65 px-4 py-2 text-xs font-medium text-(--ink-tertiary) lg:grid lg:items-center lg:gap-3 ${FLEET_MATRIX_GRID_CLASSES}`}
     >
       <span>Account</span>
       <span>Limit</span>
@@ -1626,6 +1651,7 @@ export function AccountsWorkspace({
       accountLabelById={accountLabelById}
       isPasteTarget={activePasteAccount?.id === account.id}
       hideProvider={hideProvider}
+      layout={layoutMode}
       onSelectPasteTarget={setSelectedPasteAccountId}
       onClearPasteTarget={() => setSelectedPasteAccountId(null)}
       onHoverStart={handleCardHoverStart}
@@ -1646,6 +1672,69 @@ export function AccountsWorkspace({
     />
   );
 
+  const renderAccountGroupSection = ({
+    sectionKey,
+    headingId,
+    headerLeft,
+    headerRight,
+    emptyLabel,
+    cardNodes,
+  }: {
+    sectionKey: string;
+    headingId: string;
+    headerLeft: ReactNode;
+    headerRight: ReactNode;
+    emptyLabel?: string;
+    cardNodes: ReactNode[];
+  }) => {
+    if (layoutMode === "boxes") {
+      return (
+        <section key={sectionKey} aria-labelledby={headingId} className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            {headerLeft}
+            {headerRight}
+          </div>
+
+          {cardNodes.length === 0 ? (
+            emptyLabel ? (
+              <div className="rounded-xl border border-(--border-subtle) bg-(--surface-card) px-4 py-5 text-xs text-(--ink-tertiary)">
+                {emptyLabel}
+              </div>
+            ) : null
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {cardNodes}
+            </div>
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <section
+        key={sectionKey}
+        aria-labelledby={headingId}
+        className="dt-card overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
+          {headerLeft}
+          {headerRight}
+        </div>
+
+        {cardNodes.length === 0 ? (
+          emptyLabel ? (
+            <div className="px-4 py-5 text-xs text-(--ink-tertiary)">{emptyLabel}</div>
+          ) : null
+        ) : (
+          <div>
+            {renderMatrixHeader()}
+            <div className="divide-y divide-(--border-subtle)">{cardNodes}</div>
+          </div>
+        )}
+      </section>
+    );
+  };
+
   const renderNextReadySection = (
     id: string,
     title: string,
@@ -1656,56 +1745,45 @@ export function AccountsWorkspace({
   ) => {
     const styles = SECTION_STYLE[status];
     const meterCount = buckets.reduce((sum, bucket) => sum + bucket.meters.length, 0);
+    const headingId = `next-ready-heading-${id}`;
 
-    return (
-      <section
-        key={id}
-        aria-labelledby={`next-ready-heading-${id}`}
-        className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${styles.dotClass}`} aria-hidden="true" />
-            <h2
-              id={`next-ready-heading-${id}`}
-              className="text-sm font-semibold text-(--ink-primary)"
-            >
-              {title}
-            </h2>
-            <span className="text-xs text-(--ink-tertiary)">{subtitle}</span>
-          </div>
-
-          <span className="text-xs tabular-nums text-(--ink-tertiary)">
-            {meterCount} {meterCount === 1 ? "limit" : "limits"} · {buckets.length}{" "}
-            {buckets.length === 1 ? "account" : "accounts"}
-          </span>
+    return renderAccountGroupSection({
+      sectionKey: id,
+      headingId,
+      headerLeft: (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${styles.dotClass}`} aria-hidden="true" />
+          <h2 id={headingId} className="text-sm font-semibold text-(--ink-primary)">
+            {title}
+          </h2>
+          <span className="text-xs text-(--ink-tertiary)">{subtitle}</span>
         </div>
-
-        {buckets.length === 0 ? (
-          <div className="px-4 py-5 text-xs text-(--ink-tertiary)">{emptyLabel}</div>
-        ) : (
-          <div>
-            {renderMatrixHeader()}
-            <div className="divide-y divide-(--border-subtle)">
-              {buckets.map((bucket) =>
-                renderAccountCard(
-                  `${id}-${bucket.account.id}`,
-                  bucket.account,
-                  bucket.meters,
-                ),
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-    );
+      ),
+      headerRight: (
+        <span className="text-xs tabular-nums text-(--ink-tertiary)">
+          {meterCount} {meterCount === 1 ? "limit" : "limits"} · {buckets.length}{" "}
+          {buckets.length === 1 ? "account" : "accounts"}
+        </span>
+      ),
+      emptyLabel,
+      cardNodes: buckets.map((bucket) =>
+        renderAccountCard(`${id}-${bucket.account.id}`, bucket.account, bucket.meters),
+      ),
+    });
   };
+
+  const sidebarFilterItemClasses = (active: boolean) =>
+    `flex min-h-11 w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) lg:min-h-8 ${
+      active
+        ? "bg-(--surface-elevated) text-(--ink-primary)"
+        : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
+    }`;
 
   const sidebarContent =
     accounts.length > 0 ? (
-      <div className="space-y-5">
-        <div className="space-y-1">
-          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-(--ink-tertiary)">
+      <div className="space-y-4">
+        <div className="space-y-0.5">
+          <p className="px-2.5 pb-1 text-xs font-medium text-(--ink-tertiary)">
             Status
           </p>
           {(
@@ -1714,7 +1792,7 @@ export function AccountsWorkspace({
                 id: "all" as const,
                 label: "All",
                 count: providerScopedAccounts.length,
-                dotClass: "bg-(--accent-text)",
+                dotClass: "bg-(--ink-secondary)",
               },
               {
                 id: "Available" as const,
@@ -1758,11 +1836,7 @@ export function AccountsWorkspace({
                   }
                 }}
                 aria-pressed={active}
-                className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
-                  active
-                    ? "bg-(--surface-elevated) text-(--ink-primary)"
-                    : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
-                }`}
+                className={sidebarFilterItemClasses(active)}
               >
                 <span className="inline-flex items-center gap-2.5">
                   <span className={`h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
@@ -1777,8 +1851,8 @@ export function AccountsWorkspace({
         </div>
 
         {allProviderGroups.length > 0 ? (
-          <div className="space-y-1">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-(--ink-tertiary)">
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-xs font-medium text-(--ink-tertiary)">
               Providers
             </p>
 
@@ -1787,17 +1861,13 @@ export function AccountsWorkspace({
               onClick={() => handleSelectProviderFilter("all")}
               aria-pressed={activeProviderFilter === "all"}
               aria-label="Show all providers"
-              className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
-                activeProviderFilter === "all"
-                  ? "bg-(--surface-elevated) text-(--ink-primary)"
-                  : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
-              }`}
+              className={sidebarFilterItemClasses(activeProviderFilter === "all")}
             >
               <span className="inline-flex min-w-0 items-center gap-2.5">
                 <Layers
                   className={`h-3.5 w-3.5 shrink-0 ${
                     activeProviderFilter === "all"
-                      ? "text-(--accent-text)"
+                      ? "text-(--ink-primary)"
                       : "text-(--ink-tertiary)"
                   }`}
                   aria-hidden="true"
@@ -1820,17 +1890,13 @@ export function AccountsWorkspace({
                   }
                   aria-pressed={active}
                   aria-label={`Filter to ${group.provider} only`}
-                  className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
-                    active
-                      ? "bg-(--surface-elevated) text-(--ink-primary)"
-                      : "text-(--ink-secondary) hover:bg-(--surface-elevated)/60 hover:text-(--ink-primary)"
-                  }`}
+                  className={sidebarFilterItemClasses(active)}
                 >
                   <span className="inline-flex min-w-0 items-center gap-2.5">
                     <ProviderIcon
                       provider={group.provider}
                       className={`h-3.5 w-3.5 shrink-0 ${
-                        active ? "text-(--accent-text)" : "text-(--ink-tertiary)"
+                        active ? "text-(--ink-primary)" : "text-(--ink-tertiary)"
                       }`}
                     />
                     <span className="truncate">{group.provider}</span>
@@ -1885,76 +1951,15 @@ export function AccountsWorkspace({
     ) : undefined;
 
   const headerActions = (
-    <>
-      {accounts.length > 0 ? (
-        <>
-          <div className="relative min-w-0 flex-1 sm:flex-initial">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
-              aria-hidden="true"
-            />
-            <input
-              id="fleet-search-input"
-              name="q"
-              type="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search accounts..."
-              aria-label="Filter accounts, providers, or hints"
-              className="h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-8 pr-3 text-xs text-(--ink-primary) placeholder:text-(--ink-tertiary) focus:border-(--accent-primary) focus:outline-none sm:w-52"
-            />
-          </div>
-
-          <div
-            role="group"
-            aria-label="Dashboard view mode"
-            className="inline-flex h-11 overflow-hidden rounded-lg border border-(--border-subtle) bg-(--surface-card)"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode("next-ready")}
-              aria-pressed={viewMode === "next-ready"}
-              aria-label="Ready First view"
-              className={`inline-flex h-full min-h-11 items-center gap-1.5 px-3 text-xs font-medium transition-colors ${
-                viewMode === "next-ready"
-                  ? "bg-(--surface-elevated) text-(--ink-primary)"
-                  : "text-(--ink-secondary) hover:text-(--ink-primary)"
-              }`}
-            >
-              <ListChecks className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
-              <span className="hidden sm:inline">Ready First</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode("by-provider");
-                setStatusFilter("all");
-              }}
-              aria-pressed={viewMode === "by-provider"}
-              aria-label="By Provider view"
-              className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-(--border-subtle) px-3 text-xs font-medium transition-colors ${
-                viewMode === "by-provider"
-                  ? "bg-(--surface-elevated) text-(--ink-primary)"
-                  : "text-(--ink-secondary) hover:text-(--ink-primary)"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5 text-(--accent-text)" aria-hidden="true" />
-              <span className="hidden sm:inline">By Provider</span>
-            </button>
-          </div>
-        </>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={openCreateAccount}
-        disabled={!dbConfigured || busy}
-        className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
-      >
-        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>Add account</span>
-      </button>
-    </>
+    <button
+      type="button"
+      onClick={openCreateAccount}
+      disabled={!dbConfigured || busy}
+      className="dt-btn inline-flex h-11 min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-(--accent-primary) px-3.5 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-primary-hover) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring)"
+    >
+      <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>Add account</span>
+    </button>
   );
 
   const showAvailable =
@@ -2125,57 +2130,187 @@ export function AccountsWorkspace({
               />
             ) : null}
 
-            {accounts.length > 0 && hasInlineProviderBar ? (
-              <div
-                role="group"
-                aria-label="Filter accounts by provider"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSelectProviderFilter("all")}
-                  aria-pressed={activeProviderFilter === "all"}
-                  aria-label="Show all providers"
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
-                    activeProviderFilter === "all"
-                      ? "border-(--accent-border) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
-                      : "border-(--border-subtle) bg-(--surface-card) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
-                  }`}
-                >
-                  <span>All</span>
-                  <span className="font-mono text-[11px] tabular-nums text-(--ink-secondary)">
-                    {accounts.length}
-                  </span>
-                </button>
-
-                {allProviderGroups.map((group) => {
-                  const active = activeProviderFilter === group.provider;
-                  return (
+            {accounts.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {hasInlineProviderBar ? (
+                  <div
+                    role="group"
+                    aria-label="Filter accounts by provider"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
                     <button
-                      key={group.provider}
                       type="button"
-                      onClick={() =>
-                        handleSelectProviderFilter(active ? "all" : group.provider)
-                      }
-                      aria-pressed={active}
-                      aria-label={`Filter to ${group.provider} only`}
-                      className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
-                        active
-                          ? "border-(--accent-border) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                      onClick={() => handleSelectProviderFilter("all")}
+                      aria-pressed={activeProviderFilter === "all"}
+                      aria-label="Show all providers"
+                      className={`dt-btn inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+                        activeProviderFilter === "all"
+                          ? "border-(--border-strong) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
                           : "border-(--border-subtle) bg-(--surface-card) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
                       }`}
                     >
-                      <ProviderIcon
-                        provider={group.provider}
-                        className="h-3.5 w-3.5 shrink-0"
-                      />
-                      <span>{group.provider}</span>
+                      <span>All</span>
                       <span className="font-mono text-[11px] tabular-nums text-(--ink-secondary)">
-                        {group.accounts.length}
+                        {accounts.length}
                       </span>
                     </button>
-                  );
-                })}
+
+                    {allProviderGroups.map((group) => {
+                      const active = activeProviderFilter === group.provider;
+                      return (
+                        <button
+                          key={group.provider}
+                          type="button"
+                          onClick={() =>
+                            handleSelectProviderFilter(active ? "all" : group.provider)
+                          }
+                          aria-pressed={active}
+                          aria-label={`Filter to ${group.provider} only`}
+                          className={`dt-btn inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-ring) ${
+                            active
+                              ? "border-(--border-strong) bg-(--surface-elevated) font-semibold text-(--ink-primary)"
+                              : "border-(--border-subtle) bg-(--surface-card) text-(--ink-secondary) hover:border-(--border-strong) hover:text-(--ink-primary)"
+                          }`}
+                        >
+                          <ProviderIcon
+                            provider={group.provider}
+                            className="h-3.5 w-3.5 shrink-0"
+                          />
+                          <span>{group.provider}</span>
+                          <span className="font-mono text-[11px] tabular-nums text-(--ink-secondary)">
+                            {group.accounts.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="hidden text-xs text-(--ink-tertiary) sm:block">
+                    Click any account row to pin it for <kbd className="rounded border border-(--border-subtle) bg-(--surface-card) px-1 py-0.5 font-mono text-[11px] text-(--ink-secondary)">Ctrl+V</kbd>
+                  </div>
+                )}
+
+                <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:ml-auto sm:w-auto sm:justify-end">
+                  <div className="relative min-w-0 w-full basis-full sm:w-auto sm:basis-auto sm:flex-initial">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-(--ink-tertiary)"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="fleet-search-input"
+                      name="q"
+                      type="search"
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder="Search accounts..."
+                      aria-label="Filter accounts, providers, or hints"
+                      className="h-11 w-full rounded-lg border border-(--border-subtle) bg-(--surface-inset) pl-8 pr-3 text-xs text-(--ink-primary) placeholder:text-(--ink-tertiary) transition-colors focus:border-(--border-strong) focus:outline-none sm:w-48 lg:w-52"
+                    />
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Dashboard view mode"
+                    className="inline-flex h-11 overflow-hidden rounded-lg border border-(--border-subtle) bg-(--surface-card)"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("next-ready")}
+                      aria-pressed={viewMode === "next-ready"}
+                      aria-label="Ready First view"
+                      className={`inline-flex h-full min-h-11 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                        viewMode === "next-ready"
+                          ? "bg-(--surface-elevated) text-(--ink-primary)"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <ListChecks
+                        className={`h-3.5 w-3.5 ${
+                          viewMode === "next-ready"
+                            ? "text-(--ink-primary)"
+                            : "text-(--ink-tertiary)"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Ready First</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode("by-provider");
+                        setStatusFilter("all");
+                      }}
+                      aria-pressed={viewMode === "by-provider"}
+                      aria-label="By Provider view"
+                      className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-(--border-subtle) px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                        viewMode === "by-provider"
+                          ? "bg-(--surface-elevated) text-(--ink-primary)"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <Layers
+                        className={`h-3.5 w-3.5 ${
+                          viewMode === "by-provider"
+                            ? "text-(--ink-primary)"
+                            : "text-(--ink-tertiary)"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>By Provider</span>
+                    </button>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Account card layout"
+                    className="inline-flex h-11 overflow-hidden rounded-lg border border-(--border-subtle) bg-(--surface-card)"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectLayoutMode("list")}
+                      aria-pressed={layoutMode === "list"}
+                      aria-label="List view"
+                      title="List view"
+                      className={`inline-flex h-full min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-xs font-medium transition-colors sm:min-w-0 sm:px-3 ${
+                        layoutMode === "list"
+                          ? "bg-(--surface-elevated) text-(--ink-primary)"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <List
+                        className={`h-3.5 w-3.5 ${
+                          layoutMode === "list"
+                            ? "text-(--ink-primary)"
+                            : "text-(--ink-tertiary)"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">List</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectLayoutMode("boxes")}
+                      aria-pressed={layoutMode === "boxes"}
+                      aria-label="Boxes view"
+                      title="3-column box grid view"
+                      className={`inline-flex h-full min-h-11 min-w-11 items-center justify-center gap-1.5 border-l border-(--border-subtle) px-2.5 text-xs font-medium transition-colors sm:min-w-0 sm:px-3 ${
+                        layoutMode === "boxes"
+                          ? "bg-(--surface-elevated) text-(--ink-primary)"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <Grid3x3
+                        className={`h-3.5 w-3.5 ${
+                          layoutMode === "boxes"
+                            ? "text-(--ink-primary)"
+                            : "text-(--ink-tertiary)"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">Boxes</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             ) : null}
 
@@ -2189,29 +2324,39 @@ export function AccountsWorkspace({
                     processScreenshotFile(file);
                   }
                 }}
-                className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
+                className="dt-card dt-enter overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
               >
-                <div className="border-b border-(--border-subtle) px-6 py-12 text-center">
-                  <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-lg bg-(--surface-elevated) text-(--accent-text)">
-                    <Sparkles className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <h2 className="mt-4 text-lg font-semibold tracking-tight text-(--ink-primary)">
-                    Know which AI account to use next
+                <div className="px-6 py-10 sm:px-8 sm:py-12">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {["Claude", "ChatGPT", "Gemini", "Antigravity", "Cursor", "GitHub Copilot", "DeepSeek", "Muse"].map(
+                      (provider) => (
+                        <ProviderIcon
+                          key={provider}
+                          provider={provider}
+                          className="h-5 w-5 shrink-0 text-(--ink-primary)"
+                        />
+                      ),
+                    )}
+                  </div>
+
+                  <h2 className="mt-5 text-xl font-semibold tracking-tight text-(--ink-primary)">
+                    Track AI usage limits in one place
                   </h2>
-                  <p className="mx-auto mt-1.5 max-w-[54ch] text-xs leading-relaxed text-(--ink-secondary)">
-                    Track usage limits and reset timers across Claude, ChatGPT, Antigravity,
-                    Cursor, and Copilot in one place — no logins or cookies needed.
+                  <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-(--ink-secondary)">
+                    Monitor rolling windows, weekly caps, and reset timers across 8 AI tools with
+                    zero cookies or provider logins.
                   </p>
+
                   {dbConfigured ? (
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         onClick={openCreateAccount}
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) transition-colors hover:bg-(--accent-primary-hover) disabled:opacity-50"
+                        className="dt-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-(--accent-primary) px-4 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-primary-hover) disabled:opacity-50"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
-                        Add an account
+                        Add account
                       </button>
 
                       <input
@@ -2232,13 +2377,37 @@ export function AccountsWorkspace({
                         type="button"
                         onClick={() => emptyUploadInputRef.current?.click()}
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 text-xs font-medium text-(--ink-primary) transition-colors hover:border-(--accent-border) disabled:opacity-50"
+                        className="dt-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-(--border-subtle) bg-(--surface-elevated) px-4 py-2 text-xs font-medium text-(--ink-primary) hover:border-(--border-strong) disabled:opacity-50"
                       >
-                        <Upload className="h-4 w-4 text-(--accent-text)" aria-hidden="true" />
-                        Paste (Ctrl+V) text or screenshot
+                        <Upload className="h-4 w-4 shrink-0 text-(--ink-secondary)" aria-hidden="true" />
+                        <span>Upload or paste usage</span>
+                        <kbd className="hidden rounded border border-(--border-subtle) bg-(--surface-card) px-1.5 py-0.5 font-mono text-[11px] font-normal text-(--ink-tertiary) sm:inline-flex">
+                          Ctrl+V
+                        </kbd>
                       </button>
                     </div>
                   ) : null}
+                </div>
+
+                <div className="grid grid-cols-1 divide-y divide-(--border-subtle) border-t border-(--border-subtle) bg-(--surface-inset)/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                  <div className="px-6 py-4">
+                    <p className="text-xs font-semibold text-(--ink-primary)">1. Add an account</p>
+                    <p className="mt-1 text-xs leading-relaxed text-(--ink-secondary)">
+                      Pick a provider preset to prefill its standard rolling and weekly limits.
+                    </p>
+                  </div>
+                  <div className="px-6 py-4">
+                    <p className="text-xs font-semibold text-(--ink-primary)">2. Paste usage</p>
+                    <p className="mt-1 text-xs leading-relaxed text-(--ink-secondary)">
+                      Press Ctrl+V anywhere with copied usage text or a usage screenshot.
+                    </p>
+                  </div>
+                  <div className="px-6 py-4">
+                    <p className="text-xs font-semibold text-(--ink-primary)">3. Watch resets</p>
+                    <p className="mt-1 text-xs leading-relaxed text-(--ink-secondary)">
+                      See live countdowns, shared pools, and which account opens up next.
+                    </p>
+                  </div>
                 </div>
               </section>
             ) : filteredAccounts.length === 0 ? (
@@ -2293,55 +2462,50 @@ export function AccountsWorkspace({
                     )
                   : null}
 
-                {showUnconfigured ? (
-                  <section
-                    aria-labelledby="next-ready-heading-unconfigured"
-                    className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span
-                          className="h-2 w-2 rounded-full bg-(--ink-tertiary)"
-                          aria-hidden="true"
-                        />
-                        <h2
-                          id="next-ready-heading-unconfigured"
-                          className="text-sm font-semibold text-(--ink-primary)"
-                        >
-                          No Limit Set Up
-                        </h2>
-                        <span className="text-xs text-(--ink-tertiary)">
-                          Click Set up limit or paste text / screenshot
+                {showUnconfigured
+                  ? renderAccountGroupSection({
+                      sectionKey: "unconfigured",
+                      headingId: "next-ready-heading-unconfigured",
+                      headerLeft: (
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span
+                            className="h-2 w-2 rounded-full bg-(--ink-tertiary)"
+                            aria-hidden="true"
+                          />
+                          <h2
+                            id="next-ready-heading-unconfigured"
+                            className="text-sm font-semibold text-(--ink-primary)"
+                          >
+                            Accounts without limits
+                          </h2>
+                          <span className="text-xs text-(--ink-tertiary)">
+                            Add a limit or paste usage to start tracking
+                          </span>
+                        </div>
+                      ),
+                      headerRight: (
+                        <span className="text-xs tabular-nums text-(--ink-tertiary)">
+                          {nextReady.unconfigured.length}{" "}
+                          {nextReady.unconfigured.length === 1 ? "account" : "accounts"}
                         </span>
-                      </div>
-                      <span className="text-xs tabular-nums text-(--ink-tertiary)">
-                        {nextReady.unconfigured.length}{" "}
-                        {nextReady.unconfigured.length === 1 ? "account" : "accounts"}
-                      </span>
-                    </div>
-
-                    {renderMatrixHeader()}
-                    <div className="divide-y divide-(--border-subtle)">
-                      {nextReady.unconfigured.map((account) =>
+                      ),
+                      cardNodes: nextReady.unconfigured.map((account) =>
                         renderAccountCard(`unconfigured-${account.id}`, account, []),
-                      )}
-                    </div>
-                  </section>
-                ) : null}
+                      ),
+                    })
+                  : null}
               </div>
             ) : (
               <div className="space-y-4">
-                {providerGroups.map((group) => (
-                  <section
-                    key={group.provider}
-                    aria-labelledby={`provider-heading-${group.provider}`}
-                    className="overflow-hidden rounded-xl border border-(--border-subtle) bg-(--surface-card)"
-                  >
-                    <div className="flex items-center justify-between gap-2 border-b border-(--border-subtle) px-4 py-3">
+                {providerGroups.map((group) =>
+                  renderAccountGroupSection({
+                    sectionKey: group.provider,
+                    headingId: `provider-heading-${group.provider}`,
+                    headerLeft: (
                       <div className="flex min-w-0 items-center gap-2">
                         <ProviderIcon
                           provider={group.provider}
-                          className="h-4 w-4 shrink-0 text-(--accent-text)"
+                          className="h-4 w-4 shrink-0 text-(--ink-primary)"
                         />
                         <h2
                           id={`provider-heading-${group.provider}`}
@@ -2350,27 +2514,25 @@ export function AccountsWorkspace({
                           {group.provider}
                         </h2>
                       </div>
+                    ),
+                    headerRight: (
                       <span className="text-xs tabular-nums text-(--ink-tertiary)">
                         {group.accounts.length}{" "}
                         {group.accounts.length === 1 ? "account" : "accounts"}
                       </span>
-                    </div>
-
-                    {renderMatrixHeader()}
-                    <div className="divide-y divide-(--border-subtle)">
-                      {group.accounts.map((account) =>
-                        renderAccountCard(
-                          account.id,
-                          account,
-                          sortProjectedMetersByHierarchy(
-                            account.quotas.map((meter) => projectQuota(meter, now)),
-                          ),
-                          true,
+                    ),
+                    cardNodes: group.accounts.map((account) =>
+                      renderAccountCard(
+                        account.id,
+                        account,
+                        sortProjectedMetersByHierarchy(
+                          account.quotas.map((meter) => projectQuota(meter, now)),
                         ),
-                      )}
-                    </div>
-                  </section>
-                ))}
+                        true,
+                      ),
+                    ),
+                  }),
+                )}
               </div>
             )}
           </div>

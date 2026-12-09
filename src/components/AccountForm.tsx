@@ -211,7 +211,7 @@ export function AccountForm({
         {mode === "create" ? (
           <div
             aria-label="Account setup steps"
-            className="grid grid-cols-3 gap-2 rounded-xl border border-(--border-subtle) bg-(--surface-inset) p-1.5"
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-(--border-subtle) bg-(--surface-inset) p-1.5 sm:gap-2"
           >
             {(
               [
@@ -233,7 +233,7 @@ export function AccountForm({
                       setStep(item.id);
                     }
                   }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                  className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-1.5 text-center text-[11px] font-medium leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:px-2 sm:text-xs ${
                     isCurrent
                       ? "bg-(--surface-card) text-(--ink-primary) shadow-sm"
                       : isDone
@@ -252,7 +252,7 @@ export function AccountForm({
                   >
                     {isDone ? <Check className="h-2.5 w-2.5" aria-hidden="true" /> : item.id}
                   </span>
-                  <span className="truncate">{item.label}</span>
+                  <span>{item.label}</span>
                 </button>
               );
             })}
@@ -435,7 +435,9 @@ export function AccountForm({
                   recommendedStarters[0].type === "rolling" &&
                   recommendedStarters[0].window_minutes
                     ? `${Math.round(recommendedStarters[0].window_minutes / 60)}h session · ${recommendedStarters[0].max_value}/${recommendedStarters[0].max_value}`
-                    : `${recommendedStarters[0].type} · ${recommendedStarters[0].max_value}/${recommendedStarters[0].max_value}`,
+                    : recommendedStarters[0].type === "weekly"
+                      ? `Scheduled reset · ${recommendedStarters[0].max_value}%`
+                      : `Credit pool · ${recommendedStarters[0].max_value}/${recommendedStarters[0].max_value}`,
               };
               const optionCards = hasMultiStarterPreset
                 ? secondaryOptions

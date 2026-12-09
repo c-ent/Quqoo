@@ -37,7 +37,7 @@ export function CapacityGauge({
     >
       <div
         aria-hidden="true"
-        className="h-full rounded-full transition-all"
+        className="h-full rounded-full transition-[width] duration-300 ease-out"
         style={{
           width: `${displayWidth}%`,
           backgroundColor: STATUS_BAR_VAR[status],
