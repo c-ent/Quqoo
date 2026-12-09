@@ -63,6 +63,9 @@ describe("AccountsWorkspace", () => {
 
     expect(html).toContain('aria-pressed="true" aria-label="By Provider view"');
     expect(html).toContain('aria-pressed="false" aria-label="Ready First view"');
+    expect(html.indexOf('aria-label="By Provider view"')).toBeLessThan(
+      html.indexOf('aria-label="Ready First view"'),
+    );
     expect(html).toContain('aria-pressed="true" aria-label="List view"');
     expect(html).toContain('aria-pressed="false" aria-label="Boxes view"');
     expect(html).toContain('id="provider-heading-Claude"');

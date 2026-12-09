@@ -2215,34 +2215,13 @@ export function AccountsWorkspace({
                   >
                     <button
                       type="button"
-                      onClick={() => setViewMode("next-ready")}
-                      aria-pressed={viewMode === "next-ready"}
-                      aria-label="Ready First view"
-                      className={`inline-flex h-full min-h-11 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors sm:px-3 ${
-                        viewMode === "next-ready"
-                          ? "bg-(--surface-elevated) text-(--ink-primary)"
-                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
-                      }`}
-                    >
-                      <ListChecks
-                        className={`h-3.5 w-3.5 ${
-                          viewMode === "next-ready"
-                            ? "text-(--ink-primary)"
-                            : "text-(--ink-tertiary)"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>Ready First</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => {
                         setViewMode("by-provider");
                         setStatusFilter("all");
                       }}
                       aria-pressed={viewMode === "by-provider"}
                       aria-label="By Provider view"
-                      className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-(--border-subtle) px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                      className={`inline-flex h-full min-h-11 items-center gap-1.5 px-2.5 text-xs font-medium transition-colors sm:px-3 ${
                         viewMode === "by-provider"
                           ? "bg-(--surface-elevated) text-(--ink-primary)"
                           : "text-(--ink-secondary) hover:text-(--ink-primary)"
@@ -2257,6 +2236,27 @@ export function AccountsWorkspace({
                         aria-hidden="true"
                       />
                       <span>By Provider</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("next-ready")}
+                      aria-pressed={viewMode === "next-ready"}
+                      aria-label="Ready First view"
+                      className={`inline-flex h-full min-h-11 items-center gap-1.5 border-l border-(--border-subtle) px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                        viewMode === "next-ready"
+                          ? "bg-(--surface-elevated) text-(--ink-primary)"
+                          : "text-(--ink-secondary) hover:text-(--ink-primary)"
+                      }`}
+                    >
+                      <ListChecks
+                        className={`h-3.5 w-3.5 ${
+                          viewMode === "next-ready"
+                            ? "text-(--ink-primary)"
+                            : "text-(--ink-tertiary)"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Ready First</span>
                     </button>
                   </div>
 
