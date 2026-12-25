@@ -535,7 +535,6 @@ export function ParseConfirmToast({
   const createCount = selectedPlans.filter(
     (plan) => plan.targetQuotaId === CREATE_NEW_METER_TARGET,
   ).length;
-  const updateCount = selectedPlans.length - createCount;
 
   const isErrorTone = Boolean(parseError) || confidenceAssessment.reason === "parse_error";
   const isWarningTone =

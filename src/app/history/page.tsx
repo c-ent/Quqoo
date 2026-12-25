@@ -53,41 +53,47 @@ export default async function HistoryPage({ searchParams }: HistoryPageProps) {
   let initialAccounts: AccountRecord[] = [];
   let initialError: string | null = null;
   let publicUser: PublicUser | null = null;
+  let isGuest = false;
 
   if (dbConfigured) {
     try {
       const pool = getPool();
       await ensureSchemaOnce(pool);
       const authUser = await getCurrentUserFromCookies();
-      if (!authUser) {
-        return (
-          <GuestHistoryEntry
-            dbConfigured={dbConfigured}
-            initialNowIso={nowIso}
-            initialAccountId={initialAccountId}
-            initialSource={initialSource}
-          />
-        );
+      if (authUser) {
+        publicUser = toPublicUser(authUser);
+        const repo = getRepository();
+        const [accounts, snapshots] = await Promise.all([
+          repo.listAccounts(authUser.id),
+          repo.listSnapshots(
+            {
+              accountId: initialAccountId ?? undefined,
+              source: initialSource ?? undefined,
+            },
+            authUser.id,
+          ),
+        ]);
+        initialAccounts = accounts;
+        initialSnapshots = snapshots;
+      } else {
+        isGuest = true;
       }
-      publicUser = toPublicUser(authUser);
-      const repo = getRepository();
-      const [accounts, snapshots] = await Promise.all([
-        repo.listAccounts(authUser.id),
-        repo.listSnapshots(
-          {
-            accountId: initialAccountId ?? undefined,
-            source: initialSource ?? undefined,
-          },
-          authUser.id,
-        ),
-      ]);
-      initialAccounts = accounts;
-      initialSnapshots = snapshots;
     } catch (error) {
       console.error("Failed to load snapshot history from PostgreSQL:", error);
       initialError =
         "Unable to connect to PostgreSQL. Verify DATABASE_URL and database availability, then reload.";
     }
+  }
+
+  if (isGuest) {
+    return (
+      <GuestHistoryEntry
+        dbConfigured={dbConfigured}
+        initialNowIso={nowIso}
+        initialAccountId={initialAccountId}
+        initialSource={initialSource}
+      />
+    );
   }
 
   return (
